@@ -134,6 +134,7 @@ class ShotsTest(private val theme: String) {
     @Test fun s10_chat() = shot("10_chat_anna") { ChatScreen("anna") }
     @Test fun s11_chat_preview() { ui.tab = "msgs"; ov.layer = { ChatPreview("maria") { } }; shot("11_chat_preview") { Tab { MessagesScreen() } } }
     @Test fun s12_profile() = shot("12_profile") { ProfileScreen("anna") }
+    @Test fun s12b_profile_block() { ru.sguardo.app.ui.screens.askBlock(repo, ov, repo.state.value.conversations.first { it.id == "anna" }); shot("12b_profile_block") { ProfileScreen("anna") } }
     @Test fun s13_profile_book() = shot("13_profile_whatsapp_book") { ProfileScreen("irina") }
     @Test fun s14_edit_contact() = shot("14_edit_contact") { EditContactScreen("anna") }
     @Test fun s15_clients() { ui.tab = "more"; shot("15_clients_all") { ClientsScreen(sub = true) } }

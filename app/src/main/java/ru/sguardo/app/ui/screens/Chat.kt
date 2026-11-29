@@ -441,6 +441,7 @@ fun ChatMenu(conv: Conversation, inChat: Boolean, onSelect: () -> Unit = {}) {
             if (inChat) MenuItem("Выбрать сообщения", "selc") { open = false; onSelect() }
             MenuItem("Открыть в ${Nets.name(conv.network)}", "ext") { open = false; openInNetwork(ctx, repo, conv) }
             androidx.compose.material3.HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
+            MenuItem(if (conv.blocked) "Разблокировать" else "Заблокировать", "block", danger = !conv.blocked) { open = false; askBlock(repo, ov, conv) }
             MenuItem("Удалить чат", "trash", danger = true) { open = false; askDeleteChat(repo, ov, conv.id) { nav.back() } }
         }
     }

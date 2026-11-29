@@ -76,6 +76,23 @@ fun dealState(d: Deal): String = when {
     else -> "prom"
 }
 
+/** Подпись статуса: «ждём оплату до 2 дек», «просрочено с 20 нояб», «оплачено», «возврат». */
+fun dealLabel(d: Deal): String {
+    val due = d.dueAt?.let { Fmt.dayMonth(parseIso(it)) }
+    return when (dealState(d)) { "paid" -> "оплачено"; "refund" -> "возврат"; "late" -> "просрочено" + (due?.let { " с $it" } ?: ""); else -> "ждём оплату" + (due?.let { " до $it" } ?: "") }
+}
+
+/** Счёт клиенту (пока лист оплаты со статусом «Ждём оплату»; полный счёт с реквизитами — ниже по файлу). */
+fun openInvoice(ov: ru.sguardo.app.ui.Overlays, contactId: String?, convId: String?) {
+    ov.openSheet { PaySheet(contactId, "promised", "Счёт", lockClient = contactId != null) }
+}
+
+/** Нажатие на платёж. */
+fun openDeal(ov: ru.sguardo.app.ui.Overlays, repo: ru.sguardo.app.data.Repo, d: Deal) {
+    ov.confirm(ru.sguardo.app.ui.DialogSpec("Удалить оплату?", "${repo.nameOf(repo.contact(d.contactId))} · ${Fmt.rub(d.amount)} · ${Fmt.dayMonth(parseIso(d.date))}. Вернуть будет нельзя.",
+        buttons = listOf(ru.sguardo.app.ui.DialogBtn("Удалить", danger = true) { repo.act(obj("type" to "removeDeal", "id" to d.id), "Оплата удалена") })))
+}
+
 @Composable
 fun PaysScreen() {
     val repo = LocalRepo.current; val ui = LocalUi.current; val ov = LocalOv.current

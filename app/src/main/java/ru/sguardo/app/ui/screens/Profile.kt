@@ -91,6 +91,10 @@ import ru.sguardo.app.ui.classKey
 import ru.sguardo.app.ui.classes
 import ru.sguardo.app.ui.folderDot
 import ru.sguardo.app.ui.lastTime
+import ru.sguardo.app.ui.NetDot
+import ru.sguardo.app.ui.DialogSpec
+import ru.sguardo.app.ui.DialogBtn
+import ru.sguardo.app.data.parseIso
 import ru.sguardo.app.ui.theme.Sg
 import ru.sguardo.app.ui.theme.body
 import ru.sguardo.app.ui.theme.disp
@@ -99,7 +103,8 @@ fun copyText(ctx: Context, s: String) {
     (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("text", s))
 }
 
-/** Профиль клиента как в Telegram: действия, поля, заметка, контакты телефона, медиа/файлы/ссылки/голосовые. */
+/** Профиль клиента как в Telegram для Android (макет A24): аватар, имя, плитки «Чат / Счёт / Звук / Ещё»,
+ *  значения с подписью снизу, заметка, вкладки «Оплаты / Медиа / Файлы / Голосовые», блокировка и удаление. Звонков нет. */
 @Composable
 fun ProfileScreen(id: String) {
     val repo = LocalRepo.current; val nav = LocalNav.current; val ov = LocalOv.current
@@ -112,122 +117,192 @@ fun ProfileScreen(id: String) {
     val name = repo.nameOf(c)
     val inBook = repo.bookName(c) != null
     LaunchedEffect(id) { repo.loadSuggestions(); repo.loadHistory(id) }
-    var ptab by remember { mutableStateOf("media") }
+    var ptab by remember { mutableStateOf("pays") }
     var demoMerged by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    val pr = repo.presence.collectAsState().value[id]
     Column(Modifier.fillMaxSize().background(Sg.c.surface)) {
         SubTopBar("", { nav.back() }, scrolled = scroll.value > 28) {
             IconBtn("edit", { nav.go("editc/$id") })
             ChatMenu(conv, inChat = false)
         }
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val s = remember { Animatable(.4f) }
                 LaunchedEffect(Unit) { s.animateTo(1f, spring(dampingRatio = .55f, stiffness = 300f)) }
                 Avatar(if (!inBook && c?.phone != null && c.name == c.phone) c.phone else name, 104.dp, conv.network, modifier = Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value })
-                VGap(10.dp)
-                T(name, disp(23), align = TextAlign.Center)
-                VGap(4.dp)
-                T("${Nets.name(conv.network)} · последнее сообщение ${Fmt.listTime(lastTime(conv)).lowercase()}", body(13f), Sg.c.muted, align = TextAlign.Center)
+                VGap(14.dp)
+                T(name, body(24f, FontWeight.Medium).copy(lineHeight = 32.sp_()), align = TextAlign.Center)
+                VGap(2.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NetDot(conv.network, 16.dp); Spacer(Modifier.width(6.dp))
+                    val online = pr?.online == true
+                    T(Nets.name(conv.network) + " · " + (if (online) "в сети" else pr?.lastSeen?.let { Fmt.lastSeen(parseIso(it)) } ?: "был(а) недавно"),
+                        body(14f), if (online) Sg.c.primary else Sg.c.muted, maxLines = 1)
+                }
+                if (conv.blocked) T("Заблокирован(а)", body(12f, FontWeight.Medium), Sg.c.danger,
+                    modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(Sg.c.danger.copy(alpha = .12f)).padding(horizontal = 10.dp, vertical = 4.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PAct("chat", "Чат", Modifier.weight(1f)) { nav.chat(id) }
-                PAct(if (conv.muted) "bell" else "bellOff", if (conv.muted) "Со звуком" else "Без звука", Modifier.weight(1f)) {
+                PAct("card", "Счёт", Modifier.weight(1f)) { openInvoice(ov, conv.contactId, conv.id) }
+                PAct(if (conv.muted) "bellOff" else "bell", "Звук", Modifier.weight(1f)) {
                     repo.setConvFlag(id, "muted", !conv.muted, if (conv.muted) "Уведомления из чата включены" else "Уведомления из чата выключены")
                 }
-                PAct("card", "Оплата", Modifier.weight(1f)) { ov.openSheet { PaySheet(conv.contactId, "paid") } }
-                PAct("bell", "Напомнить", Modifier.weight(1f)) {
-                    val at = Clock.at(Clock.today().plusDays(1), 10, 0)
-                    repo.act(obj("type" to "remind", "contactId" to conv.contactId, "at" to Clock.isoLocal(at), "text" to "Написать клиенту"), "Напомним завтра в 10:00")
+                var more by remember { mutableStateOf(false) }
+                Box(Modifier.weight(1f)) {
+                    PAct("more", "Ещё", Modifier.fillMaxWidth()) { more = true }
+                    DropdownMenu(more, { more = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                        MenuItem("Напомнить завтра", "clock") {
+                            more = false
+                            val at = Clock.at(Clock.today().plusDays(1), 10, 0)
+                            repo.act(obj("type" to "remind", "contactId" to conv.contactId, "at" to Clock.isoLocal(at), "text" to "Написать клиенту"), "Напомним завтра в 10:00")
+                        }
+                        MenuItem("Отметить оплату", "check") { more = false; ov.openSheet { PaySheet(conv.contactId, "paid", lockClient = true) } }
+                        MenuItem("Открыть в ${Nets.name(conv.network)}", "ext") { more = false; openInNetwork(ctx, repo, conv) }
+                    }
                 }
             }
-            Grp {
-                if (c?.phone != null) IRow("мобильный", c.phone, link = true) { copyText(ctx, c.phone); repo.toast("Номер скопирован") }
-                if (!c?.handle.isNullOrBlank()) IRow("имя пользователя", c!!.handle!!, link = true) { copyText(ctx, c.handle!!); repo.toast("Ссылка на профиль скопирована") }
-                // папка
-                var fOpen by remember { mutableStateOf(false) }
-                val f = repo.folder(c?.folderId)
-                Box {
-                    IRowCustom("папка", onClick = { fOpen = true }) { Row(verticalAlignment = Alignment.CenterVertically) { Dot(folderDot(f)); Spacer(Modifier.width(7.dp)); T(f?.name ?: "Без папки", body(15.5f)) } }
-                    DropdownMenu(fOpen, { fOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(6.dp)) {
-                        st.folders.forEach { ff -> MenuItem(ff.name, null, dot = folderDot(ff), checked = ff.id == c?.folderId) {
-                            fOpen = false; repo.act(obj("type" to "move", "contactId" to conv.contactId, "folderId" to ff.id), "Перенесли в «${ff.name}»")
-                        } }
-                    }
+            // значения с подписью снизу, как в Telegram для Android
+            IRow("Телефон", c?.phone ?: "Не указан", link = c?.phone != null) { c?.phone?.let { copyText(ctx, it); repo.toast("Номер скопирован") } }
+            if (!c?.handle.isNullOrBlank()) IRow("Имя пользователя", c!!.handle!!, link = true) { copyText(ctx, c.handle!!); repo.toast("Скопировано") }
+            var fOpen by remember { mutableStateOf(false) }
+            val f = repo.folder(c?.folderId)
+            Box {
+                IRow("Папка", f?.name ?: "Без папки", link = true) { fOpen = true }
+                DropdownMenu(fOpen, { fOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                    st.folders.forEach { ff -> MenuItem(ff.name, null, checked = ff.id == c?.folderId, lead = { Ic("folder", folderDot(ff), size = 24.dp) }) {
+                        fOpen = false; repo.act(obj("type" to "move", "contactId" to conv.contactId, "folderId" to ff.id), "Перенесли в «${ff.name}»")
+                    } }
                 }
-                // класс (репетиторская функция)
-                val tutorP = ru.sguardo.app.ui.tutorOn()
-                var kOpen by remember { mutableStateOf(false) }
-                val cls = c?.classes()?.firstOrNull()
-                if (tutorP) Box {
-                    IRowCustom("класс", onClick = { kOpen = true }) { T(cls ?: "Не указан", body(15.5f), if (cls == null) Sg.c.faint else Sg.c.fg) }
-                    DropdownMenu(kOpen, { kOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(6.dp)) {
-                        allClasses(repo, st).forEach { k -> MenuItem(k, if (k == cls) "check" else null) {
-                            kOpen = false
-                            cls?.let { old -> repo.act(obj("type" to "setCollection", "contactId" to conv.contactId, "kind" to "class", "name" to classKey(old), "on" to false)) }
-                            if (k != cls) repo.act(obj("type" to "setCollection", "contactId" to conv.contactId, "kind" to "class", "name" to classKey(k), "on" to true), "Класс: $k")
-                        } }
-                    }
+            }
+            // класс и группы (репетиторская функция)
+            val tutorP = ru.sguardo.app.ui.tutorOn()
+            var kOpen by remember { mutableStateOf(false) }
+            val cls = c?.classes()?.firstOrNull()
+            if (tutorP) Box {
+                IRow("Класс", cls ?: "Не указан", link = true) { kOpen = true }
+                DropdownMenu(kOpen, { kOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                    allClasses(repo, st).forEach { k -> MenuItem(k, "book", checked = k == cls) {
+                        kOpen = false
+                        cls?.let { old -> repo.act(obj("type" to "setCollection", "contactId" to conv.contactId, "kind" to "class", "name" to classKey(old), "on" to false)) }
+                        if (k != cls) repo.act(obj("type" to "setCollection", "contactId" to conv.contactId, "kind" to "class", "name" to classKey(k), "on" to true), "Класс: $k")
+                    } }
                 }
-                // группы (у ученика их может быть несколько)
-                var gOpen by remember { mutableStateOf(false) }
-                val myGroups = c?.groups().orEmpty()
-                val groupsAll = allGroups(repo, st)
-                if (tutorP && (groupsAll.isNotEmpty() || myGroups.isNotEmpty())) Box {
-                    IRowCustom("группа", onClick = { gOpen = true }) { T(myGroups.joinToString(", ").ifBlank { "Не указана" }, body(15.5f), if (myGroups.isEmpty()) Sg.c.faint else Sg.c.fg) }
-                    DropdownMenu(gOpen, { gOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(6.dp)) {
-                        groupsAll.forEach { g -> val on = g in myGroups; MenuItem(g, if (on) "check" else null) {
-                            gOpen = false
-                            repo.act(obj("type" to "setCollection", "contactId" to conv.contactId, "kind" to "group", "name" to g, "on" to !on), if (on) "Убрали из «$g»" else "Добавили в «$g»")
-                        } }
-                    }
+            }
+            var gOpen by remember { mutableStateOf(false) }
+            val myGroups = c?.groups().orEmpty()
+            val groupsAll = allGroups(repo, st)
+            if (tutorP && (groupsAll.isNotEmpty() || myGroups.isNotEmpty())) Box {
+                IRow("Группа", myGroups.joinToString(", ").ifBlank { "Не указана" }, link = true) { gOpen = true }
+                DropdownMenu(gOpen, { gOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                    groupsAll.forEach { g -> val on = g in myGroups; MenuItem(g, "users", checked = on) {
+                        gOpen = false
+                        repo.act(obj("type" to "setCollection", "contactId" to conv.contactId, "kind" to "group", "name" to g, "on" to !on), if (on) "Убрали из «$g»" else "Добавили в «$g»")
+                    } }
                 }
-                // ответственный
+            }
+            if (st.team.size > 1 || !c?.assignee.isNullOrBlank()) {
                 var aOpen by remember { mutableStateOf(false) }
                 Box {
-                    IRow("ответственный", c?.assignee?.ifBlank { null } ?: "Не назначен") { aOpen = true }
-                    DropdownMenu(aOpen, { aOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(6.dp)) {
-                        st.team.forEach { t -> MenuItem(t.name, if (t.name == c?.assignee) "check" else null) {
+                    IRow("Ответственный", c?.assignee?.ifBlank { null } ?: "Не назначен", link = true) { aOpen = true }
+                    DropdownMenu(aOpen, { aOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                        st.team.forEach { t -> MenuItem(t.name, "user", checked = t.name == c?.assignee) {
                             aOpen = false; repo.act(obj("type" to "setAssignee", "contactId" to conv.contactId, "name" to t.name, "userId" to t.id), "Ответственный: ${t.name}")
                         } }
                     }
                 }
-                // заметка
-                var note by remember(c?.id) { mutableStateOf(c?.note ?: "") }
-                LaunchedEffect(note) { delay(900); if (note != (c?.note ?: "")) repo.act(obj("type" to "setNote", "contactId" to conv.contactId, "note" to note)) }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    T("заметка", body(12.5f), Sg.c.muted)
-                    Box(Modifier.padding(top = 2.dp)) {
-                        if (note.isEmpty()) T("Что важно помнить об этом клиенте", body(15f), Sg.c.faint)
-                        BasicTextField(note, { note = it }, textStyle = body(15f).copy(color = Sg.c.fg), cursorBrush = SolidColor(Sg.c.primary), modifier = Modifier.fillMaxWidth())
-                    }
-                }
             }
-            VGap(12.dp)
-            Grp {
-                if (inBook) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Ic("book", Sg.c.fg, size = 16.dp); Spacer(Modifier.width(8.dp)); T("В контактах телефона", body(15.5f)) }
-                    T("Имя совпадает с телефонной книгой", body(12.5f), Sg.c.muted)
-                } else Column(Modifier.fillMaxWidth().clickable { addToPhoneBook(ctx, name, c?.phone, c?.handle?.let { "${Nets.name(conv.network)}: $it" }) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Ic("userPlus", Sg.c.primary, size = 16.dp); Spacer(Modifier.width(8.dp)); T("Добавить в контакты", body(15.5f), Sg.c.primary) }
-                    T("Имя и ${if (c?.phone != null) "номер" else "ссылка на соцсеть"} появятся в телефонной книге", body(12.5f), Sg.c.muted)
-                }
+            val paidSum = st.deals.filter { it.contactId == conv.contactId && it.status == "paid" }.sumOf { it.amount }
+            IRow("Оплачено всего", Fmt.rub(paidSum)) { ptab = "pays" }
+            T(if (inBook) "Есть в контактах телефона" else "Добавить в контакты", body(16f), Sg.c.primary, modifier = Modifier.fillMaxWidth()
+                .clickable {
+                    if (inBook) repo.toast("Уже в контактах")
+                    else ov.confirm(DialogSpec("Добавить в контакты?", "$name появится в записной книжке телефона.", icon = "userPlus",
+                        buttons = listOf(DialogBtn("Добавить") { addToPhoneBook(ctx, name, c?.phone, c?.handle?.let { "${Nets.name(conv.network)}: $it" }) })))
+                }.padding(horizontal = 16.dp, vertical = 14.dp))
+            Band()
+            // заметка
+            var note by remember(c?.id) { mutableStateOf(c?.note ?: "") }
+            LaunchedEffect(note) { delay(900); if (note != (c?.note ?: "")) repo.act(obj("type" to "setNote", "contactId" to conv.contactId, "note" to note)) }
+            T("Заметка", body(14f, FontWeight.Medium), Sg.c.primary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                if (note.isEmpty()) T("Например: удобно по вторникам, готовится к ОГЭ", body(16f).copy(lineHeight = 24.sp_()), Sg.c.faint)
+                BasicTextField(note, { note = it }, textStyle = body(16f).copy(color = Sg.c.fg, lineHeight = 24.sp_()), cursorBrush = SolidColor(Sg.c.primary), modifier = Modifier.fillMaxWidth())
             }
+            T("Заметку видите только вы.", body(13f), Sg.c.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp))
             // «Похоже, это тот же человек»
-            val s = sugg.firstOrNull { it.aId == conv.contactId || it.bId == conv.contactId }
+            val sg = sugg.firstOrNull { it.aId == conv.contactId || it.bId == conv.contactId }
             val showDemo = repo.demo.value && !demoMerged && conv.network != "whatsapp"
-            AnimatedVisibility(s != null || showDemo, exit = fadeOut() + shrinkVertically()) {
-                val other = s?.let { if (it.aId == conv.contactId) it.bName else it.aName } ?: name
-                MergeCard("Похоже, это тот же человек: $name в ${Nets.name(conv.network)} и ${if (s != null) other else "WhatsApp"}", s?.reason?.ifBlank { null } ?: "Совпадают имя и фамилия",
-                    onMerge = { if (s != null) repo.merge(s, conv.contactId) else { demoMerged = true; repo.toast("Объединили: одна карточка, две соцсети") } },
-                    onSkip = { if (s != null) repo.dismissSuggestion(s) else { demoMerged = true; repo.toast("Поняли, это разные люди") } })
+            AnimatedVisibility(sg != null || showDemo, exit = fadeOut() + shrinkVertically()) {
+                val other = sg?.let { if (it.aId == conv.contactId) it.bName else it.aName } ?: name
+                Column {
+                    MergeCard("Похоже, это тот же человек: $name в ${Nets.name(conv.network)} и ${if (sg != null) other else "WhatsApp"}", sg?.reason?.ifBlank { null } ?: "Совпадают имя и фамилия",
+                        onMerge = { if (sg != null) repo.merge(sg, conv.contactId) else { demoMerged = true; repo.toast("Объединили: одна карточка, две соцсети") } },
+                        onSkip = { if (sg != null) repo.dismissSuggestion(sg) else { demoMerged = true; repo.toast("Поняли, это разные люди") } })
+                    VGap(16.dp)
+                }
             }
-            VGap(18.dp)
-            MTabs(listOf("media" to "Медиа", "files" to "Файлы", "links" to "Ссылки", "voice" to "Голосовые"), ptab) { ptab = it }
-            MediaTab(ptab, repo.messages(id), repo.demo.value)
-            VGap(16.dp)
-            Grp { Gi("Удалить чат", titleColor = Sg.c.danger, center = true, onClick = { askDeleteChat(repo, ov, id) { nav.back(); nav.back() } }) }
+            MTabs(listOf("pays" to "Оплаты", "media" to "Медиа", "files" to "Файлы", "voice" to "Голосовые"), ptab, fill = true) { ptab = it }
+            if (ptab == "pays") PaysTab(conv.contactId) else MediaTab(ptab, repo.messages(id), repo.demo.value)
+            Band(Modifier.padding(top = 8.dp))
+            DangerRow(if (conv.blocked) "Разблокировать" else "Заблокировать", "block", red = !conv.blocked) { askBlock(repo, ov, conv) }
+            DangerRow("Удалить чат", "trash") { askDeleteChat(repo, ov, id) { nav.back(); nav.back() } }
             VGap(40.dp)
+        }
+    }
+}
+
+/** Полоса 8dp между группами (как в Telegram для Android). */
+@Composable
+fun Band(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(8.dp).background(Sg.c.c))
+
+@Composable
+private fun DangerRow(text: String, icon: String, red: Boolean = true, onClick: () -> Unit) {
+    val col = if (red) Sg.c.danger else Sg.c.primary
+    Row(Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ic(icon, col, size = 24.dp); Spacer(Modifier.width(32.dp)); T(text, body(16f), col)
+    }
+}
+
+/** Блокировка клиента: действие blockContact; сообщения от него перестают приходить в Sguardo. */
+fun askBlock(repo: ru.sguardo.app.data.Repo, ov: ru.sguardo.app.ui.Overlays, conv: ru.sguardo.app.data.Conversation) {
+    val name = repo.nameOf(repo.contact(conv.contactId))
+    val first = name.split(' ').first()
+    if (conv.blocked) { repo.act(obj("type" to "blockContact", "contactId" to conv.contactId, "blocked" to false), "$first разблокирован(а)"); return }
+    ov.confirm(DialogSpec("Заблокировать $name?", "Новые сообщения от клиента перестанут приходить в Sguardo. Разблокировать можно в профиле клиента.", icon = "block",
+        buttons = listOf(DialogBtn("Заблокировать", danger = true) {
+            repo.act(obj("type" to "blockContact", "contactId" to conv.contactId, "blocked" to true), "Клиент заблокирован",
+                undo = { repo.act(obj("type" to "blockContact", "contactId" to conv.contactId, "blocked" to false)) })
+        })))
+}
+
+/** Оплаты клиента в профиле: услуга и дата, справа сумма; у неоплаченных статус. */
+@Composable
+private fun PaysTab(contactId: String) {
+    val repo = LocalRepo.current; val ov = LocalOv.current
+    val st by repo.state.collectAsState()
+    val ds = st.deals.filter { it.contactId == contactId }.sortedByDescending { parseIso(it.date) }
+    if (ds.isEmpty()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Ic("card", Sg.c.faint, size = 32.dp); VGap(8.dp); T("Оплат пока не было", body(14f), Sg.c.muted)
+        }
+        return
+    }
+    ds.forEach { d ->
+        val pname = st.products.firstOrNull { it.id == d.productId }?.name ?: "Оплата"
+        val s = dealState(d)
+        val day = Clock.local(parseIso(d.date)).toLocalDate()
+        val dl = when (day) { Clock.today() -> "Сегодня"; Clock.today().minusDays(1) -> "Вчера"; else -> Fmt.dayMonth(day) }
+        Row(Modifier.fillMaxWidth().clickable { openDeal(ov, repo, d) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(pname, body(16f), maxLines = 1)
+                Row {
+                    T(dl, body(13f), Sg.c.muted)
+                    if (s != "paid") T(" · " + dealLabel(d), body(13f), if (s == "late") Sg.c.danger else Sg.c.warn)
+                }
+            }
+            T(Fmt.rub(d.amount), body(15f, FontWeight.SemiBold))
         }
     }
 }
@@ -252,35 +327,36 @@ private fun Int.sp_() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androi
 
 @Composable
 private fun PAct(icon: String, text: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.height(62.dp).clip(RoundedCornerShape(16.dp)).background(Sg.c.cLow).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Ic(icon, Sg.c.primary); Spacer(Modifier.height(4.dp)); T(text, body(11.5f, FontWeight.SemiBold), Sg.c.primary, maxLines = 1)
+    Column(modifier.height(64.dp).clip(RoundedCornerShape(12.dp)).background(Sg.c.c).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Ic(icon, Sg.c.fg, size = 24.dp); Spacer(Modifier.height(4.dp)); T(text, body(12f, FontWeight.Medium), Sg.c.fg, maxLines = 1)
     }
 }
 
 @Composable
 fun IRow(label: String, value: String, link: Boolean = false, onClick: () -> Unit) =
-    IRowCustom(label, onClick) { T(value, body(15.5f), if (link) Sg.c.primary else Sg.c.fg) }
+    IRowCustom(label, onClick) { T(value, body(16f).copy(lineHeight = 24.sp_()), if (link) Sg.c.primary else Sg.c.fg) }
 
+/** Строка как в Telegram для Android: сначала значение (16), под ним подпись (13, приглушённая). */
 @Composable
 fun IRowCustom(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        T(label, body(12.5f), Sg.c.muted); Spacer(Modifier.height(2.dp)); content()
+        content(); Spacer(Modifier.height(2.dp)); T(label, body(13f).copy(lineHeight = 18.sp_()), Sg.c.muted)
     }
 }
 
 /** Вкладки с подчёркиванием (.mtabs). */
 @Composable
-fun MTabs(tabs: List<Pair<String, String>>, cur: String, counts: Map<String, Int> = emptyMap(), extra: (@Composable (String) -> Unit)? = null, onSelect: (String) -> Unit) {
+fun MTabs(tabs: List<Pair<String, String>>, cur: String, counts: Map<String, Int> = emptyMap(), fill: Boolean = false, extra: (@Composable (String) -> Unit)? = null, onSelect: (String) -> Unit) {
     val line = Sg.c.ov
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }) {
+    Row(Modifier.fillMaxWidth().let { if (fill) it else it.horizontalScroll(rememberScrollState()) }.drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }) {
         tabs.forEach { (k, t) ->
             val on = k == cur
             val pc = Sg.c.primary
-            Row(Modifier.height(48.dp).clickable { onSelect(k) }.drawBehind {
-                if (on) drawRoundRect(pc, Offset(12.dp.toPx(), size.height - 3.dp.toPx()), Size(size.width - 24.dp.toPx(), 3.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
-            }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.let { if (fill) it.weight(1f) else it }.height(48.dp).clickable { onSelect(k) }.drawBehind {
+                if (on) drawRoundRect(pc, Offset(12.dp.toPx(), size.height - 3.dp.toPx()), Size(size.width - 24.dp.toPx(), 3.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()))
+            }.padding(horizontal = if (fill) 4.dp else 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 extra?.invoke(k)
-                T(t, body(14f, FontWeight.SemiBold), if (on) Sg.c.primary else Sg.c.muted, maxLines = 1)
+                T(t, body(14f, FontWeight.Medium), if (on) Sg.c.primary else Sg.c.muted, maxLines = 1)
                 counts[k]?.let { n -> Spacer(Modifier.width(6.dp)); T(n.toString(), body(12f), (if (on) Sg.c.primary else Sg.c.muted).copy(alpha = .7f)) }
             }
         }

@@ -820,6 +820,9 @@ object DemoReducer {
                 })
             }
             "read" -> s.copy(conversations = s.conversations.map { if (it.id == a.s("conversationId")) it.copy(unread = 0) else it })
+            "blockContact" -> s.copy(conversations = s.conversations.map { c ->
+                if (c.contactId != a.s("contactId")) c else c.copy(meta = c.meta.orEmpty().toMutableMap().also { m -> if (a.b("blocked")) m["blocked"] = "1" else m.remove("blocked") })
+            })
             "move" -> s.copy(contacts = s.contacts.map { if (it.id == a.s("contactId")) it.copy(folderId = a.s("folderId")) else it })
             "setNote" -> s.copy(contacts = s.contacts.map { if (it.id == a.s("contactId")) it.copy(note = a.s("note")) else it })
             "setAssignee" -> s.copy(contacts = s.contacts.map { if (it.id == a.s("contactId")) it.copy(assignee = a.s("name")) else it })
