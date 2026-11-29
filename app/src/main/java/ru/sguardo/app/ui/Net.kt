@@ -108,7 +108,7 @@ fun Avatar(name: String, size: Dp, net: String? = null, color: Color? = null, mo
     Box(modifier.size(size)) {
         Box(Modifier.size(size).clip(CircleShape).background(color ?: colFor(name)), contentAlignment = Alignment.Center) {
             if (name.startsWith("+")) Ic("user", Color(0xFF14211F), size = size * 0.36f)
-            else Text(initials(name), color = Color(0xFF14211F), fontFamily = Onest, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.34f).sp)
+            else Text(initials(name), color = Color(0xFF2B2722), fontFamily = ru.sguardo.app.ui.theme.Roboto, fontWeight = FontWeight.Medium, fontSize = (size.value * 0.36f).sp)
         }
         if (net != null) {
             val b = if (size >= 90.dp) 30.dp else 19.dp

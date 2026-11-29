@@ -85,6 +85,23 @@ private val IC: Map<String, List<String>> = mapOf(
     "file" to listOf("P:M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "P:M14 2v6h6"),
     "sliders" to listOf("P:M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1", "C:15,6,2", "C:9,12,2", "C:17,18,2"),
     "grip" to listOf("Cfn:9,6,1.3", "Cfn:15,6,1.3", "Cfn:9,12,1.3", "Cfn:15,12,1.3", "Cfn:9,18,1.3", "Cfn:15,18,1.3"),
+    // Android-макет (Material Symbols в контурном виде)
+    "folder" to listOf("P:M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"),
+    "folderEdit" to listOf("P:M11 20H5.5A2.5 2.5 0 0 1 3 17.5v-10A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v1", "P:M19.2 13.3a1.6 1.6 0 0 1 2.3 2.3L17 20.1l-3 .8.8-3z"),
+    "chatCheck" to listOf("P:M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.6-5A8.5 8.5 0 1 1 21 11.5z", "P:M8.5 11.8l2.3 2.3 4.7-4.8"),
+    "quickr" to listOf("P:M20 11V5.5A1.5 1.5 0 0 0 18.5 4h-13A1.5 1.5 0 0 0 4 5.5V20l3.6-3H12", "P:m18 13-3 4.5h3.5L17 22"),
+    "doc" to listOf("P:M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "P:M14 3v5h5"),
+    "logout" to listOf("P:M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4", "P:M9.5 16.5 5 12l4.5-4.5M5 12h11"),
+    "globe" to listOf("C:12,12,9.5", "P:M2.5 12h19M12 2.5c2.6 2.6 3.8 6 3.8 9.5s-1.2 6.9-3.8 9.5c-2.6-2.6-3.8-6-3.8-9.5s1.2-6.9 3.8-9.5z"),
+    "help" to listOf("C:12,12,9.5", "P:M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4", "Cfn:12,17.3,1"),
+    "info" to listOf("C:12,12,9.5", "P:M12 11v6", "Cfn:12,7.6,1"),
+    "palette" to listOf("P:M12 21.5a9.5 9.5 0 1 1 9.5-9.5c0 2.6-2.1 3.8-4.3 3.8h-1.8a1.9 1.9 0 0 0-1.4 3.2c.8.9.2 2.5-2 2.5z", "Cfn:7.5,11,1.2", "Cfn:10.5,7,1.2", "Cfn:15,7.5,1.2"),
+    "nightAuto" to listOf("P:M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"),
+    "tune" to listOf("P:M4 7h9M17 7h3M4 17h3M11 17h9", "C:15,7,2", "C:9,17,2"),
+    "receipt" to listOf("P:M6 3h12v18l-3-2-3 2-3-2-3 2z", "P:M9 8h6M9 12h6"),
+    "sms" to listOf("P:M4 5h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-4 3V6a1 1 0 0 1 1-1z"),
+    "devices" to listOf("R:7,2.5,10,19,2.5", "P:M11 18.5h2"),
+    "voice" to listOf("R:9,3,6,11,3", "P:M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"),
 )
 
 private fun f(v: String) = v.toFloat()

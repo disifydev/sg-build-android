@@ -124,12 +124,19 @@ class ShotsTest(private val theme: String) {
     @Test fun s07_messages() { ui.tab = "msgs"; shot("07_messages") { Tab { MessagesScreen() } } }
     @Test fun s08_messages_archive() { ui.tab = "msgs"; ui.archShown = true; shot("08_messages_archive_row") { Tab { MessagesScreen() } } }
     @Test fun s09_messages_unread() { ui.tab = "msgs"; ui.mf = "unread"; ui.net = "telegram"; shot("09_messages_filter") { Tab { MessagesScreen() } } }
+    @Test fun s09b_chats_select() { ui.tab = "msgs"; ui.selMode = true; ui.sel = setOf("maria", "ivan"); shot("09b_chats_select") { Tab { MessagesScreen() } } }
+    @Test fun s09c_chats_del2() { ui.tab = "msgs"; ui.selMode = true; ui.sel = setOf("maria", "ivan")
+        ov.confirm(ru.sguardo.app.ui.DialogSpec("Удалить 2 чата?", "Чаты исчезнут из Sguardo. У клиентов переписка останется в их мессенджерах.", icon = "trash", buttons = listOf(ru.sguardo.app.ui.DialogBtn("Удалить 2", danger = true) {})))
+        shot("09c_chats_delete2") { Tab { MessagesScreen() } } }
+    @Test fun s09d_chats_search() { ui.tab = "msgs"; ui.q = "ма"; shot("09d_chats_search") { Tab { MessagesScreen() } } }
+    @Test fun s09e_chats_toast() { ui.tab = "msgs"; shot("09e_chats_snackbar", advance = 1800) { Tab { MessagesScreen() }; androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(300); repo.toast("Чат в архиве") { } } } }
+    @Test fun s24b_schedule_tab() { ui.tab = "sched"; shot("24b_schedule_tab") { Tab { ScheduleScreen(tab = true) } } }
     @Test fun s10_chat() = shot("10_chat_anna") { ChatScreen("anna") }
     @Test fun s11_chat_preview() { ui.tab = "msgs"; ov.layer = { ChatPreview("maria") { } }; shot("11_chat_preview") { Tab { MessagesScreen() } } }
     @Test fun s12_profile() = shot("12_profile") { ProfileScreen("anna") }
     @Test fun s13_profile_book() = shot("13_profile_whatsapp_book") { ProfileScreen("irina") }
     @Test fun s14_edit_contact() = shot("14_edit_contact") { EditContactScreen("anna") }
-    @Test fun s15_clients() { ui.tab = "clients"; shot("15_clients_all") { Tab { ClientsScreen() } } }
+    @Test fun s15_clients() { ui.tab = "more"; shot("15_clients_all") { ClientsScreen(sub = true) } }
     @Test fun s16_clients_folder() { ui.tab = "clients"; ui.cs = "f4"; shot("16_clients_folder") { Tab { ClientsScreen() } } }
     @Test fun s17_pays() { ui.tab = "pays"; shot("17_pays") { Tab { PaysScreen() } } }
     @Test fun s18_more() { ui.tab = "more"; shot("18_more") { Tab { MoreScreen() } } }

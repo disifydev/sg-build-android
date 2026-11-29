@@ -122,10 +122,16 @@ class UiState {
     var archShown by mutableStateOf(false)
     var prevTab by mutableIntStateOf(0)
     var scrollTopSignal by mutableIntStateOf(0)
+    /** выбор чатов долгим нажатием (Android, как в Telegram для Android) */
+    var selMode by mutableStateOf(false)
+    var sel by mutableStateOf<Set<String>>(emptySet())
 }
 
 data class DialogBtn(val text: String, val danger: Boolean = false, val action: (Boolean) -> Unit)
-data class DialogSpec(val title: String, val text: String = "", val check: String? = null, val buttons: List<DialogBtn>)
+data class DialogSpec(val title: String, val text: String = "", val check: String? = null, val buttons: List<DialogBtn>, val icon: String? = null)
+
+/** Показан ли снекбар: FAB поднимается над ним (M3). */
+object Snack { var shown by mutableStateOf(false) }
 
 /** Листы, диалоги и всплывающие слои рисуются в том же окне, поверх экранов. */
 class Overlays {
@@ -420,7 +426,9 @@ fun DialogCard(d: DialogSpec, close: () -> Unit) {
     var checked by remember(d) { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 312.dp).fillMaxWidth(.85f).clip(RoundedCornerShape(28.dp)).background(Sg.c.cHigh)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 18.dp)) {
-        T(d.title, body(24f).copy(lineHeight = 32.sp), modifier = Modifier.padding(bottom = 16.dp))
+        if (d.icon != null) Ic(d.icon, Sg.c.primary, size = 24.dp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp))
+        T(d.title, body(24f).copy(lineHeight = 32.sp), modifier = Modifier.padding(bottom = 16.dp).let { if (d.icon != null) it.align(Alignment.CenterHorizontally) else it },
+            align = if (d.icon != null) androidx.compose.ui.text.style.TextAlign.Center else null)
         if (d.text.isNotBlank()) T(d.text, body(14f).copy(lineHeight = 20.sp), Sg.c.muted, modifier = Modifier.padding(bottom = 24.dp))
         if (d.check != null) Row(Modifier.padding(bottom = 18.dp).clickable { checked = !checked }, verticalAlignment = Alignment.CenterVertically) {
             CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp) {
@@ -445,8 +453,9 @@ fun DialogCard(d: DialogSpec, close: () -> Unit) {
 fun ToastHost(repo: Repo) {
     var cur by remember { mutableStateOf<ToastMsg?>(null) }
     LaunchedEffect(repo) {
-        repo.toasts.collect { t -> cur = t; launch { delay(3200); if (cur?.id == t.id) cur = null } }
+        repo.toasts.collect { t -> cur = t; launch { delay(if (t.undo != null) 4200 else 3200); if (cur?.id == t.id) cur = null } }
     }
+    LaunchedEffect(cur) { Snack.shown = cur != null }
     // снекбар M3: над панелью навигации (её круг выступает на 12dp), над полем ввода в чате
     Box(Modifier.fillMaxSize().imePadding().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = NAV_H + 32.dp), contentAlignment = Alignment.BottomCenter) {
         var shown by remember { mutableStateOf<ToastMsg?>(null) }

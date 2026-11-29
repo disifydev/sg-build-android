@@ -101,6 +101,10 @@ import ru.sguardo.app.ui.SkelRows
 import ru.sguardo.app.ui.SubTopBar
 import ru.sguardo.app.ui.T
 import ru.sguardo.app.ui.TopBar
+import ru.sguardo.app.ui.IconBtn
+import ru.sguardo.app.ui.NetDot
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.focus.focusRequester
 import ru.sguardo.app.ui.VGap
 import ru.sguardo.app.ui.Chip
 import ru.sguardo.app.ui.Hint
@@ -120,7 +124,7 @@ fun sortConvs(l: List<Conversation>) = l.sortedWith(compareByDescending<Conversa
 
 @Composable
 fun MessagesScreen() {
-    val repo = LocalRepo.current; val ui = LocalUi.current; val nav = LocalNav.current
+    val repo = LocalRepo.current; val ui = LocalUi.current; val nav = LocalNav.current; val ov = LocalOv.current
     val st by repo.state.collectAsState()
     val load by repo.load.collectAsState()
     val online by repo.online.collectAsState()
@@ -144,7 +148,8 @@ fun MessagesScreen() {
     }
     var found by remember { mutableStateOf<List<ru.sguardo.app.data.SearchItem>>(emptyList()) }
     LaunchedEffect(q) { if (q.length < 2) { found = emptyList(); return@LaunchedEffect }; kotlinx.coroutines.delay(350); found = repo.search(q) }
-    val canArch = arch.isNotEmpty() && ui.mf == "all" && q.isEmpty() && ui.net == "all" && ui.fold == "all" && ui.mkls == "all"
+    var searchOpen by remember { mutableStateOf(ui.q.isNotEmpty()) }
+    val canArch = arch.isNotEmpty() && ui.mf == "all" && q.isEmpty() && ui.net == "all" && ui.fold == "all" && ui.mkls == "all" && !ui.selMode
     val density = LocalDensity.current
     var pull by remember { mutableFloatStateOf(0f) }
     val archMax = with(density) { 76.dp.toPx() }
@@ -166,71 +171,197 @@ fun MessagesScreen() {
         if (ui.archShown && (list.firstVisibleItemIndex > 3)) ui.archShown = false
     }
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 28 } }
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Чаты", scrolled) { HeadActions() }
-        LazyColumn(Modifier.fillMaxSize().nestedScroll(conn), state = list) {
-            item {
-                if (!online) OfflineBanner()
-                SearchField(ui.q, { ui.q = it })
-                VGap(10.dp)
-                Seg(listOf(Triple("all", "Все", 0), Triple("unread", "Непрочитанные", un), Triple("wait", "Ждут ответа", wt)), ui.mf, { ui.mf = it })
-                Row(Modifier.padding(top = 10.dp, bottom = 8.dp)) { FilterChips() }
+    if (ui.selMode) androidx.activity.compose.BackHandler { ui.selMode = false; ui.sel = emptySet() }
+    else if (searchOpen) androidx.activity.compose.BackHandler { searchOpen = false; ui.q = "" }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            androidx.compose.animation.AnimatedContent(if (ui.selMode) 2 else if (searchOpen) 1 else 0, transitionSpec = {
+                fadeIn(tween(160)) togetherWith androidx.compose.animation.fadeOut(tween(100))
+            }, label = "chatsbar") { mode ->
+                when (mode) {
+                    2 -> SelBar()
+                    1 -> SearchBar(ui.q, { ui.q = it }) { searchOpen = false; ui.q = "" }
+                    else -> TopBar("Чаты", scrolled) {
+                        IconBtn("search", { searchOpen = true })
+                        ChatsOverflow()
+                    }
+                }
             }
-            when {
-                load == Load.Loading -> item { SkelRows(7) }
-                load == Load.Error && st.conversations.isEmpty() -> item { ErrorState({ repo.retry() }) }
-                st.conversations.isEmpty() -> item { EmptyState("inbox", "Сообщений пока нет", "Переписки из Telegram, WhatsApp, VK, MAX и других сетей появятся здесь, когда клиенты напишут") }
-                else -> {
-                    if (canArch) item(key = "arch") {
-                        val target = if (ui.archShown) archMax else pull
-                        val h by animateDpAsState(with(density) { target.toDp() }, if (pull > 0) spring(stiffness = 10_000f) else tween(450, easing = EaseM3), label = "arch")
-                        Box(Modifier.fillMaxWidth().height(h).graphicsLayer { alpha = (target / archMax).coerceIn(0f, 1f) }) {
-                            Row(Modifier.fillMaxWidth().height(76.dp).clickable { nav.go("archive") }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(48.dp).background(Sg.c.fg.copy(alpha = .28f), CircleShape), contentAlignment = Alignment.Center) { Ic("archive", Sg.c.surface) }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    T("Архив", body(15.5f, FontWeight.SemiBold))
-                                    T(arch.joinToString(", ") { repo.nameOfConv(it) }, body(14f), Sg.c.muted, maxLines = 1)
+            LazyColumn(Modifier.fillMaxSize().nestedScroll(conn), state = list) {
+                item(key = "head") {
+                    if (!online) OfflineBanner()
+                    Column(Modifier.padding(top = 4.dp)) {
+                        Seg(listOf(Triple("all", "Все", 0), Triple("unread", "Непрочитанные", un), Triple("wait", "Ждут ответа", wt)), ui.mf, { ui.mf = it })
+                        Row(Modifier.padding(top = 12.dp, bottom = 8.dp)) { FilterChips() }
+                    }
+                }
+                when {
+                    load == Load.Loading -> item { SkelRows(7, 56.dp) }
+                    load == Load.Error && st.conversations.isEmpty() -> item { ErrorState({ repo.retry() }) }
+                    st.conversations.isEmpty() -> item { EmptyState("inbox", "Чатов пока нет", "Переписки из Telegram, WhatsApp, VK, MAX и других сетей появятся здесь, когда клиенты напишут") }
+                    else -> {
+                        if (canArch) item(key = "arch") {
+                            val target = if (ui.archShown) archMax else pull
+                            val h by animateDpAsState(with(density) { target.toDp() }, if (pull > 0) spring(stiffness = 10_000f) else tween(450, easing = EaseM3), label = "arch")
+                            Box(Modifier.fillMaxWidth().height(h).graphicsLayer { alpha = (target / archMax).coerceIn(0f, 1f) }) {
+                                Row(Modifier.fillMaxWidth().height(76.dp).clickable { nav.go("archive") }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(56.dp).background(Sg.c.cHigh, CircleShape), contentAlignment = Alignment.Center) { Ic("archive", Sg.c.muted, size = 24.dp) }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        T("Архив", body(16.5f, FontWeight.SemiBold))
+                                        T(arch.joinToString(", ") { repo.nameOfConv(it) }, body(15f), Sg.c.muted, maxLines = 1)
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (shown.isEmpty() && found.isEmpty()) item { EmptyState("search", "Ничего не нашли", "Попробуйте другое имя или снимите фильтр") }
-                    items(shown, key = { it.id }) { c -> ChatRow(c, archived = false, modifier = Modifier.animateItem()) }
-                    if (found.isNotEmpty()) {
-                        item { T("В сообщениях", body(13f, FontWeight.SemiBold), Sg.c.muted, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp)) }
-                        items(found, key = { "s" + it.messageId }) { f ->
-                            Row(Modifier.fillMaxWidth().clickable { nav.chat(f.conversationId) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(f.name, 40.dp, f.network)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row { T(f.name, body(15f, FontWeight.SemiBold), maxLines = 1, modifier = Modifier.weight(1f)); T(Fmt.listTime(ru.sguardo.app.data.parseIso(f.at)), body(12.5f), Sg.c.muted) }
-                                    T((if (f.dir == "out") "Вы: " else "") + f.snippet, body(14f), Sg.c.muted, maxLines = 2)
+                        if (shown.isEmpty() && found.isEmpty()) item {
+                            if (q.isNotEmpty()) EmptyState("search", "Ничего не нашли", "По запросу «${ui.q.trim()}» чатов нет")
+                            else EmptyState("chat", "Здесь пока нет чатов", "Снимите фильтр или выберите другую папку")
+                        }
+                        items(shown, key = { it.id }) { c -> ChatRow(c, archived = false, modifier = Modifier.animateItem()) }
+                        if (found.isNotEmpty()) {
+                            item { T("В сообщениях", body(14f, FontWeight.Medium), Sg.c.primary, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)) }
+                            items(found, key = { "s" + it.messageId }) { f ->
+                                Row(Modifier.fillMaxWidth().clickable { nav.chat(f.conversationId) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Avatar(f.name, 48.dp, f.network)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Row { T(f.name, body(16f, FontWeight.SemiBold), maxLines = 1, modifier = Modifier.weight(1f)); T(Fmt.listTime(ru.sguardo.app.data.parseIso(f.at)), body(13f), Sg.c.muted) }
+                                        T((if (f.dir == "out") "Вы: " else "") + f.snippet, body(14.5f), Sg.c.muted, maxLines = 2)
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                item { VGap(120.dp) }
             }
-            item { VGap(110.dp) }
+        }
+        // FAB «Новое сообщение» (M3: 56dp, угол 16dp, primaryContainer); поднимается над снекбаром
+        val lift by animateDpAsState(if (ru.sguardo.app.ui.Snack.shown) 64.dp else 0.dp, tween(250, easing = EaseM3), label = "fab")
+        androidx.compose.animation.AnimatedVisibility(!ui.selMode && !searchOpen, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 32.dp).offset(y = -lift),
+            enter = scaleIn(tween(200)) + fadeIn(tween(200)), exit = androidx.compose.animation.scaleOut(tween(150)) + androidx.compose.animation.fadeOut(tween(150))) {
+            Box(Modifier.size(56.dp).shadowCompat(3.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Sg.c.pc).clickable { ov.openSheet { NewMessageSheet() } },
+                contentAlignment = Alignment.Center) { Ic("edit", Sg.c.onPc, size = 24.dp) }
         }
     }
 }
 
+/** «Новое сообщение»: выбрать, кому написать. */
 @Composable
-fun SearchField(value: String, onChange: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp).background(Sg.c.cHigh, RoundedCornerShape(28.dp)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ic("search", Sg.c.muted, size = 16.dp)
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) T("Поиск по имени", body(15f), Sg.c.faint)
-            BasicTextField(value, onChange, singleLine = true, textStyle = body(15f).copy(color = Sg.c.fg), cursorBrush = SolidColor(Sg.c.primary), modifier = Modifier.fillMaxWidth())
+fun androidx.compose.foundation.layout.ColumnScope.NewMessageSheet() {
+    val repo = LocalRepo.current; val nav = LocalNav.current; val ov = LocalOv.current
+    val st by repo.state.collectAsState()
+    var q by remember { mutableStateOf("") }
+    ru.sguardo.app.ui.SheetTitle("Новое сообщение")
+    ru.sguardo.app.ui.SField(q, { q = it }, "Имя клиента", "search")
+    VGap(8.dp)
+    val l = st.conversations.filter { !it.trashed && repo.nameOfConv(it).contains(q.trim(), true) }.sortedBy { repo.nameOfConv(it) }.take(40)
+    if (l.isEmpty()) T("Никого не нашли", body(15f), Sg.c.muted, modifier = Modifier.padding(vertical = 16.dp))
+    l.forEach { c ->
+        Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).clickable { ov.closeSheet(); nav.chat(c.id) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(repo.nameOfConv(c), 44.dp, c.network, ring = Sg.c.cLow)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                T(repo.nameOfConv(c), body(16f, FontWeight.Medium), maxLines = 1)
+                T(Nets.name(c.network), body(13f), Sg.c.muted, maxLines = 1)
+            }
         }
-        if (value.isNotEmpty()) Box(Modifier.size(32.dp).clip(CircleShape).clickable { onChange("") }, contentAlignment = Alignment.Center) { Ic("x", Sg.c.muted, size = 16.dp) }
     }
 }
 
-/** «Все аккаунты», «Все папки» и «Все классы» под переключателем. */
+/** Поиск в верхней панели: стрелка назад и поле (M3 search view во всю ширину). */
+@Composable
+fun SearchBar(value: String, onChange: (String) -> Unit, placeholder: String = "Поиск", onClose: () -> Unit) {
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    Row(Modifier.fillMaxWidth().background(Sg.c.surface).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn("arrowL", onClose)
+        Box(Modifier.weight(1f).padding(start = 4.dp)) {
+            if (value.isEmpty()) T(placeholder, body(16f), Sg.c.muted)
+            BasicTextField(value, onChange, singleLine = true, textStyle = body(16f).copy(color = Sg.c.fg), cursorBrush = SolidColor(Sg.c.primary),
+                modifier = Modifier.fillMaxWidth().focusRequester(fr))
+        }
+        if (value.isNotEmpty()) IconBtn("x", { onChange("") }, tint = Sg.c.muted)
+    }
+}
+
+/** Панель выбора чатов (Android): закрыть, сколько выбрано, прочитать, закрепить, в папку, в архив, удалить. */
+@Composable
+private fun SelBar() {
+    val repo = LocalRepo.current; val ui = LocalUi.current; val ov = LocalOv.current
+    val st by repo.state.collectAsState()
+    val ids = ui.sel.toList()
+    fun done() { ui.selMode = false; ui.sel = emptySet() }
+    var fOpen by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().background(Sg.c.sc).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn("x", { done() }, tint = Sg.c.onSc)
+        T(ids.size.toString(), ru.sguardo.app.ui.theme.titleL(), Sg.c.onSc, modifier = Modifier.padding(start = 8.dp))
+        Spacer(Modifier.weight(1f))
+        val en = ids.isNotEmpty()
+        val tint = if (en) Sg.c.onSc else Sg.c.onSc.copy(alpha = .38f)
+        IconBtn("chatCheck", { if (en) { ids.forEach { repo.markRead(it) }; repo.toast(if (ids.size == 1) "Чат прочитан" else "Прочитано: ${ids.size}"); done() } }, tint = tint)
+        IconBtn("pin", {
+            if (!en) return@IconBtn
+            val on = ids.any { repo.conv(it)?.pinnedAt == null }
+            ids.forEach { repo.setConvFlag(it, "pinned", on) }
+            repo.toast(if (on) (if (ids.size == 1) "Чат закреплён наверху" else "Закреплено: ${ids.size}") else "Откреплено"); done()
+        }, tint = tint)
+        Box {
+            IconBtn("folder", { if (en) fOpen = true }, tint = tint)
+            DropdownMenu(fOpen, { fOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                st.folders.forEach { f ->
+                    MenuItem(f.name, null, lead = { Ic("folder", folderDot(f), size = 24.dp) }) {
+                        fOpen = false
+                        ids.forEach { id -> repo.conv(id)?.let { c -> repo.act(obj("type" to "move", "contactId" to c.contactId, "folderId" to f.id)) } }
+                        repo.toast("Перенесли в «${f.name}»"); done()
+                    }
+                }
+            }
+        }
+        IconBtn("archive", {
+            if (!en) return@IconBtn
+            ids.forEach { repo.setConvFlag(it, "archived", true) }
+            repo.toast(if (ids.size == 1) "Чат в архиве" else "В архиве: ${ids.size}", undo = { ids.forEach { repo.setConvFlag(it, "archived", false) } }); done()
+        }, tint = tint)
+        IconBtn("trash", {
+            if (!en) return@IconBtn
+            val n = ids.size
+            ov.confirm(DialogSpec(if (n == 1) "Удалить чат?" else "Удалить $n ${Fmt.plural(n, "чат", "чата", "чатов")}?",
+                "${if (n == 1) "Чат исчезнет" else "Чаты исчезнут"} из Sguardo. У ${if (n == 1) "клиента" else "клиентов"} переписка останется в их мессенджерах.",
+                icon = "trash", buttons = listOf(DialogBtn(if (n == 1) "Удалить" else "Удалить $n", danger = true) {
+                    val snapshot = repo.state.value
+                    ids.forEach { id -> repo.conv(id)?.let { c -> repo.act(obj("type" to "removeContact", "contactId" to c.contactId)) } }
+                    repo.toast(if (n == 1) "Чат удалён" else "Удалено: $n", undo = if (repo.demo.value) ({ repo.state.value = snapshot }) else null)
+                    done()
+                })))
+        }, tint = tint)
+    }
+}
+
+/** Меню «⋮» в шапке «Чатов». */
+@Composable
+private fun ChatsOverflow() {
+    val repo = LocalRepo.current; val ui = LocalUi.current; val nav = LocalNav.current
+    val st by repo.state.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconBtn("morev", { open = true })
+        DropdownMenu(open, { open = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+            MenuItem("Выбрать чаты", "selc") { open = false; ui.selMode = true; ui.sel = emptySet() }
+            MenuItem("Изменить папки", "folderEdit") { open = false; nav.go("folders") }
+            MenuItem("Архив", "archive") { open = false; nav.go("archive") }
+            MenuItem("Прочитать все", "chatCheck") {
+                open = false
+                val l = st.conversations.filter { it.unread > 0 && !it.trashed }
+                l.forEach { repo.markRead(it.id) }
+                repo.toast(if (l.isEmpty()) "Непрочитанных нет" else "Все чаты прочитаны")
+            }
+        }
+    }
+}
+
+/** «Все аккаунты», «Все папки» и «Все классы» под переключателем (M3 filter chips с меню). */
 @Composable
 private fun FilterChips() {
     val repo = LocalRepo.current; val ui = LocalUi.current; val nav = LocalNav.current
@@ -244,57 +375,63 @@ private fun FilterChips() {
     val fo = st.folders.firstOrNull { it.id == ui.fold }
     HScroll {
         Box {
-            Chip(if (ui.net == "all") "Все аккаунты" else Nets.name(ui.net), on = ui.net != "all", trailingIcon = "chevD") { netOpen = true }
-            DropdownMenu(netOpen, { netOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(6.dp)) {
-                MenuItem("Все аккаунты", if (ui.net == "all") "check" else "grid") { ui.net = "all"; netOpen = false }
-                nets.forEach { n -> MenuItem(Nets.name(n), if (ui.net == n) "check" else null) { ui.net = n; netOpen = false } }
+            Chip(if (ui.net == "all") "Все аккаунты" else Nets.name(ui.net), on = ui.net != "all", trailingIcon = "chevD",
+                leading = if (ui.net != "all") { { NetDot(ui.net, 18.dp) } } else null) { netOpen = true }
+            DropdownMenu(netOpen, { netOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                MenuItem("Все аккаунты", "link", checked = ui.net == "all") { ui.net = "all"; netOpen = false }
+                HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
+                nets.forEach { n -> MenuItem(Nets.name(n), null, checked = ui.net == n, lead = { NetDot(n, 24.dp) }) { ui.net = n; netOpen = false } }
             }
         }
         Box {
             Chip(fo?.name ?: "Все папки", on = fo != null, trailingIcon = "chevD", leading = if (fo != null) { { Dot(folderDot(fo)) } } else null) { foldOpen = true }
-            DropdownMenu(foldOpen, { foldOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(6.dp)) {
-                MenuItem("Все папки", if (ui.fold == "all") "check" else "grid") { ui.fold = "all"; foldOpen = false }
-                st.folders.forEach { f -> MenuItem(f.name, null, dot = folderDot(f), checked = ui.fold == f.id) { ui.fold = f.id; foldOpen = false } }
-                HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(vertical = 6.dp))
-                MenuItem("Настроить папки и классы", "sliders") { foldOpen = false; nav.go("folders") }
+            DropdownMenu(foldOpen, { foldOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                MenuItem("Все папки", "folder", checked = ui.fold == "all") { ui.fold = "all"; foldOpen = false }
+                HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
+                st.folders.forEach { f -> MenuItem(f.name, null, checked = ui.fold == f.id, lead = { Ic("folder", folderDot(f), size = 24.dp) }) { ui.fold = f.id; foldOpen = false } }
+                HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
+                MenuItem("Настроить папки", "folderEdit") { foldOpen = false; nav.go("folders") }
             }
         }
         if (ru.sguardo.app.ui.tutorOn()) Box {
             Chip(if (ui.mkls == "all") "Все классы" else klsTitle(ui.mkls), on = ui.mkls != "all", trailingIcon = "chevD") { klsOpen = true }
-            DropdownMenu(klsOpen, { klsOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(6.dp)) {
-                MenuItem("Все классы", if (ui.mkls == "all") "check" else "grid") { ui.mkls = "all"; klsOpen = false }
-                classes.forEach { k -> MenuItem(k, if (ui.mkls == k) "check" else null) { ui.mkls = k; klsOpen = false } }
+            DropdownMenu(klsOpen, { klsOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+                MenuItem("Все классы", "grid", checked = ui.mkls == "all") { ui.mkls = "all"; klsOpen = false }
+                if (classes.isNotEmpty()) HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
+                classes.forEach { k -> MenuItem(k, "book", checked = ui.mkls == k) { ui.mkls = k; klsOpen = false } }
                 if (groups.isNotEmpty()) {
-                    HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(vertical = 6.dp))
-                    groups.forEach { g -> val key = GROUP_P + g; MenuItem(g, if (ui.mkls == key) "check" else "users") { ui.mkls = key; klsOpen = false } }
+                    HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
+                    groups.forEach { g -> val key = GROUP_P + g; MenuItem(g, "users", checked = ui.mkls == key) { ui.mkls = key; klsOpen = false } }
                 }
                 if (classes.isEmpty() && groups.isEmpty()) MenuItem("Классов пока нет", null) { klsOpen = false; nav.go("folders") }
-                HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(vertical = 6.dp))
-                MenuItem("Настроить папки и классы", "sliders") { klsOpen = false; nav.go("folders") }
+                HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
+                MenuItem("Настроить классы", "tune") { klsOpen = false; nav.go("folders") }
             }
         }
     }
 }
 
+/** Пункт меню M3: 48dp, иконка 24dp onSurfaceVariant, текст bodyLarge 16, у выбранного галочка справа; опасные — цветом error. */
 @Composable
-fun MenuItem(text: String, icon: String?, dot: Color? = null, checked: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
+fun MenuItem(text: String, icon: String?, dot: Color? = null, checked: Boolean = false, danger: Boolean = false, lead: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val col = if (danger) Sg.c.danger else Sg.c.fg
-    val lead: (@Composable () -> Unit)? = if (dot != null) { { Dot(dot, modifier = Modifier.padding(horizontal = 4.dp)) } } else if (icon != null) { { Ic(icon, col, size = 16.dp) } } else null
-    val trail: (@Composable () -> Unit)? = if (dot != null && checked) { { Ic("check", col, size = 16.dp) } } else null
+    val lead2: (@Composable () -> Unit)? = lead ?: if (dot != null) { { Dot(dot, 12.dp, modifier = Modifier.padding(horizontal = 6.dp)) } } else if (icon != null) { { Ic(icon, if (danger) Sg.c.danger else Sg.c.muted, size = 24.dp) } } else null
+    val trail: (@Composable () -> Unit)? = if (checked) { { Ic("check", Sg.c.muted, size = 24.dp) } } else null
     DropdownMenuItem(
-        text = { T(text, body(15f, if (checked) FontWeight.Bold else FontWeight.Normal), col) },
-        leadingIcon = lead,
+        text = { T(text, body(16f), col, maxLines = 1) },
+        leadingIcon = lead2,
         trailingIcon = trail,
-        onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 210.dp),
+        onClick = onClick, modifier = Modifier.height(48.dp).widthIn(min = 200.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
     )
 }
 
-/** Строка чата: вправо — закрепить; влево — без звука, в архив, удалить; долгое нажатие — предпросмотр. */
+/** Строка чата (как в Telegram для Android): 76dp, аватар 56dp со значком сети, имя 16.5, время 13, превью 15, счётчик 22dp.
+ *  Вправо — закрепить; влево — без звука, в архив, удалить; долгое нажатие — выбор чатов. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatRow(c: Conversation, archived: Boolean, modifier: Modifier = Modifier) {
-    val repo = LocalRepo.current; val nav = LocalNav.current; val ov = LocalOv.current
-    val ctx = LocalContext.current
+    val repo = LocalRepo.current; val nav = LocalNav.current; val ov = LocalOv.current; val ui = LocalUi.current
     val contact = repo.contact(c.contactId)
     val name = repo.nameOf(contact)
     val fromBook = repo.bookName(contact) != null
@@ -304,23 +441,26 @@ fun ChatRow(c: Conversation, archived: Boolean, modifier: Modifier = Modifier) {
     val x = remember(c.id) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var base by remember { mutableFloatStateOf(0f) }
-    Box(modifier.fillMaxWidth().height(72.dp)) {
+    val selected = c.id in ui.sel
+    val selBg by androidx.compose.animation.animateColorAsState(if (selected) Sg.c.sc else Sg.c.surface, tween(160), label = "selbg")
+    fun toggle() { ui.sel = if (selected) ui.sel - c.id else ui.sel + c.id }
+    Box(modifier.fillMaxWidth().height(76.dp)) {
         if (x.value != 0f) Row(Modifier.fillMaxSize()) {
-            if (x.value > 0) Box(Modifier.fillMaxHeight().weight(1f).background(Color(0xFF1F7A63)), contentAlignment = Alignment.CenterStart) {
+            if (x.value > 0) Box(Modifier.fillMaxHeight().weight(1f).background(Sg.c.primary), contentAlignment = Alignment.CenterStart) {
                 val armed = x.value > armW
                 Column(Modifier.width(96.dp).graphicsLayer { scaleX = if (armed) 1.15f else 1f; scaleY = if (armed) 1.15f else 1f }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Ic("pin", Color.White); T(if (c.pinnedAt != null) "Открепить" else "Закрепить", body(11.5f, FontWeight.SemiBold), Color.White)
+                    Ic("pin", Sg.c.onPrimary); T(if (c.pinnedAt != null) "Открепить" else "Закрепить", body(12f, FontWeight.Medium), Sg.c.onPrimary)
                 }
             } else {
                 Spacer(Modifier.weight(1f))
-                SwipeBtn(if (c.muted) "bell" else "bellOff", if (c.muted) "Со звуком" else "Без звука", Color(0xFFD98E2B)) {
+                SwipeBtn(if (c.muted) "bell" else "bellOff", if (c.muted) "Со звуком" else "Без звука", Color(0xFFC27A1A)) {
                     scope.launch { x.animateTo(0f, tween(300, easing = EaseM3)) }; base = 0f
                     repo.setConvFlag(c.id, "muted", !c.muted, if (c.muted) "Уведомления из чата включены" else "Уведомления из чата выключены")
                 }
-                SwipeBtn("archive", if (archived) "Вернуть" else "В архив", Color(0xFF7E8B88)) {
+                SwipeBtn("archive", if (archived) "Вернуть" else "В архив", Color(0xFF79746B)) {
                     scope.launch { x.animateTo(0f, tween(300)) }; base = 0f
                     val was = c.archived
-                    repo.setConvFlag(c.id, "archived", !was, if (!was) "Чат в архиве. Потяните список вниз, чтобы его открыть" else "Чат вернулся из архива",
+                    repo.setConvFlag(c.id, "archived", !was, if (!was) "Чат в архиве" else "Чат вернулся из архива",
                         undo = { repo.setConvFlag(c.id, "archived", was) })
                 }
                 SwipeBtn("trash", "Удалить", Color(0xFFB3261E)) {
@@ -330,8 +470,9 @@ fun ChatRow(c: Conversation, archived: Boolean, modifier: Modifier = Modifier) {
             }
         }
         Row(
-            Modifier.fillMaxSize().offset { IntOffset(x.value.roundToInt(), 0) }.background(Sg.c.surface)
-                .pointerInput(c.id) {
+            Modifier.fillMaxSize().offset { IntOffset(x.value.roundToInt(), 0) }.background(selBg)
+                .pointerInput(c.id, ui.selMode) {
+                    if (ui.selMode) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragEnd = {
                             val v = x.value
@@ -351,34 +492,60 @@ fun ChatRow(c: Conversation, archived: Boolean, modifier: Modifier = Modifier) {
                     }
                 }
                 .combinedClickable(onClick = {
-                    if (base != 0f) { scope.launch { x.animateTo(0f, tween(300, easing = EaseM3)) }; base = 0f } else nav.chat(c.id)
-                }, onLongClick = { ov.layer = { ChatPreview(c.id) { ov.layer = null } } })
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                    when {
+                        ui.selMode -> toggle()
+                        base != 0f -> { scope.launch { x.animateTo(0f, tween(300, easing = EaseM3)) }; base = 0f }
+                        else -> nav.chat(c.id)
+                    }
+                }, onLongClick = {
+                    if (base != 0f) return@combinedClickable
+                    if (!ui.selMode) { ui.selMode = true; ui.sel = setOf(c.id) } else toggle()
+                })
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(if (contact?.phone != null && !fromBook && name == contact.phone) contact.phone else name, 48.dp, c.network)
+            Box {
+                Avatar(if (contact?.phone != null && !fromBook && name == contact.phone) contact.phone else name, 56.dp, c.network, ring = selBg)
+                // отметка выбранного чата
+                androidx.compose.animation.AnimatedVisibility(selected, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp),
+                    enter = scaleIn(spring(dampingRatio = .6f, stiffness = 600f)), exit = androidx.compose.animation.scaleOut(tween(120))) {
+                    Box(Modifier.size(24.dp).background(selBg, CircleShape).padding(2.dp).background(Sg.c.primary, CircleShape), contentAlignment = Alignment.Center) {
+                        Ic("check", Sg.c.onPrimary, size = 14.dp)
+                    }
+                }
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        T(name, body(15.5f, FontWeight.SemiBold), maxLines = 1, modifier = Modifier.weight(1f, false))
-                        if (fromBook) { Spacer(Modifier.width(5.dp)); Ic("book", Sg.c.teal.copy(alpha = .8f), size = 13.dp) }
-                        if (c.muted) { Spacer(Modifier.width(5.dp)); Ic("bellOff", Sg.c.faint, size = 13.dp) }
+                        T(name, body(16.5f, FontWeight.SemiBold), maxLines = 1, modifier = Modifier.weight(1f, false))
+                        if (fromBook) { Spacer(Modifier.width(5.dp)); Ic("book", Sg.c.primary.copy(alpha = .8f), size = 14.dp) }
+                        if (c.muted) { Spacer(Modifier.width(5.dp)); Ic("bellOff", Sg.c.faint, size = 14.dp) }
                     }
                     Spacer(Modifier.width(8.dp))
-                    T(Fmt.listTime(lastTime(c)), body(12.5f), Sg.c.muted)
+                    val lm = c.last
+                    if (lm != null && lm.isOut) { Ic(if (lm.pending) "clock" else "checks", Sg.c.primary, size = 16.dp); Spacer(Modifier.width(4.dp)) }
+                    T(Fmt.listTime(lastTime(c)), body(13f), Sg.c.muted)
                 }
                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     val typing by repo.typing.collectAsState()
                     val tp = typing[c.id]
-                    if (tp != null) T(if (tp.first == "recording") "записывает…" else "печатает…", body(14f), Sg.c.teal, modifier = Modifier.weight(1f), maxLines = 1)
-                    else T(lastText(c), body(14f), Sg.c.muted, modifier = Modifier.weight(1f), maxLines = 1)
+                    if (tp != null) T(if (tp.first == "recording") "записывает…" else "печатает…", body(15f), Sg.c.primary, modifier = Modifier.weight(1f), maxLines = 1)
+                    else {
+                        val m = c.last
+                        val fg = Sg.c.fg
+                        val txt = if (m == null) androidx.compose.ui.text.AnnotatedString("Нет сообщений") else androidx.compose.ui.text.buildAnnotatedString {
+                            if (m.isOut) { pushStyle(androidx.compose.ui.text.SpanStyle(color = fg)); append("Вы: "); pop() }
+                            append(if (m.kind == "photo" && m.text.isNotBlank()) "Фото, ${m.text}" else m.snippet)
+                        }
+                        androidx.compose.material3.Text(txt, style = body(15f), color = Sg.c.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
                     if (c.unread > 0) {
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.heightIn(min = 21.dp).widthIn(min = 21.dp).background(if (c.muted) Sg.c.faint else Sg.c.primary, RoundedCornerShape(11.dp)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                            T(c.unread.toString(), body(11.5f, FontWeight.Bold), if (c.muted) Sg.c.surface else Sg.c.onPrimary)
+                        Box(Modifier.height(22.dp).widthIn(min = 22.dp).background(if (c.muted) Sg.c.faint else Sg.c.primary, RoundedCornerShape(11.dp)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                            T(c.unread.toString(), body(12.5f, FontWeight.SemiBold), if (c.muted) Sg.c.surface else Sg.c.onPrimary)
                         }
-                    } else if (c.pinnedAt != null) { Spacer(Modifier.width(8.dp)); Ic("pin", Sg.c.faint, size = 13.dp) }
+                    } else if (c.pinnedAt != null) { Spacer(Modifier.width(8.dp)); Ic("pin", Sg.c.faint, size = 16.dp) }
                 }
             }
         }
@@ -388,7 +555,7 @@ fun ChatRow(c: Conversation, archived: Boolean, modifier: Modifier = Modifier) {
 @Composable
 private fun SwipeBtn(icon: String, text: String, bg: Color, onClick: () -> Unit) {
     Column(Modifier.width(80.dp).fillMaxHeight().background(bg).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Ic(icon, Color.White); Spacer(Modifier.height(4.dp)); T(text, body(11.5f, FontWeight.SemiBold), Color.White, maxLines = 1)
+        Ic(icon, Color.White, size = 24.dp); Spacer(Modifier.height(4.dp)); T(text, body(12f, FontWeight.Medium), Color.White, maxLines = 1)
     }
 }
 
@@ -396,7 +563,7 @@ private fun SwipeBtn(icon: String, text: String, bg: Color, onClick: () -> Unit)
 fun askDeleteChat(repo: Repo, ov: Overlays, convId: String, after: () -> Unit = {}) {
     val c = repo.conv(convId) ?: return
     val name = repo.nameOfConv(c)
-    ov.confirm(DialogSpec("Удалить чат?", "Чат с «$name» пропадёт из списка вместе с карточкой клиента.",
+    ov.confirm(DialogSpec("Удалить чат?", "Чат с «$name» исчезнет из Sguardo вместе с карточкой клиента. У клиента переписка останется в его мессенджере.", icon = "trash",
         check = if (c.network == "telegram") "Также удалить для собеседника в Telegram" else null,
         buttons = listOf(DialogBtn("Удалить", danger = true) { both ->
             val snapshot = repo.state.value
