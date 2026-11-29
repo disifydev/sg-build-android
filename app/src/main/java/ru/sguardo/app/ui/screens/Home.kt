@@ -97,8 +97,9 @@ fun HomeScreen() {
     val st by repo.state.collectAsState()
     val load by repo.load.collectAsState()
     val online by repo.online.collectAsState()
-    TabPage("Сводка", "лиды, оплаты и кому написать сегодня") {
-        Seg(listOf(Triple("today", "Сегодня", 0), Triple("week", "Неделя", 0), Triple("month", "Месяц", 0)), ui.period, { ui.period = it })
+    TabPage("Сводка", actions = { IconBtn("cal", { nav.tab("sched") }) }) {
+        VGap(4.dp)
+        Seg(listOf(Triple("today", "Сегодня", 0), Triple("week", "Неделя", 0), Triple("month", "Месяц", 0)), ui.period, { ui.period = it }, check = true)
         when {
             load == Load.Loading -> {
                 Column(Modifier.padding(12.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -115,7 +116,7 @@ fun HomeScreen() {
         val per = when (ui.period) { "today" -> "за сегодня"; "week" -> "за неделю"; else -> "за месяц" }
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard(Sg.c.tBlue, "userPlus", "Новых лидов", Fmt.group(s.leads.toLong()), per, Modifier.weight(1f)) { nav.tab("clients") }
+                StatCard(Sg.c.tBlue, "userPlus", "Новых лидов", Fmt.group(s.leads.toLong()), per, Modifier.weight(1f)) { nav.go("clients") }
                 StatCard(Sg.c.tGreen, "wallet", "Оплатили", Fmt.group(s.paidCount.toLong()), per, Modifier.weight(1f)) { nav.tab("pays") }
             }
             if (ui.period == "today") Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -138,7 +139,7 @@ fun HomeScreen() {
                 val c = repo.contact(r.contactId); val cv = repo.convOf(r.contactId)
                 val at = parseIso(r.at); val late = at < Clock.startOfDay(Clock.today())
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Sg.c.cLow).clickable {
-                    if (cv != null) nav.chat(cv.id) else nav.tab("clients")
+                    if (cv != null) nav.chat(cv.id) else nav.go("clients")
                 }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(repo.nameOf(c), 40.dp, ring = Sg.c.cLow)
                     Spacer(Modifier.width(12.dp))

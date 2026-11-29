@@ -89,9 +89,9 @@ fun PaysScreen() {
     var justPaid by remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("Оплаты", scroll.value > 28) { HeadActions() }
+            TopBar("Оплаты", scroll.value > 28)
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                T("товары, обещания и оплаченные сделки", body(14f), Sg.c.muted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
+                VGap(4.dp)
                 if (!online) OfflineBanner()
                 when {
                     load == Load.Loading -> {

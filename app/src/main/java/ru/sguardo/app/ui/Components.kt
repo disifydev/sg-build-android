@@ -92,34 +92,34 @@ fun T(text: String, style: TextStyle = body(15f), color: Color = Sg.c.fg, modifi
     Text(text, style = style, color = color, modifier = modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = align)
 }
 
-/** Шапка вкладки (.atop): крупный заголовок Unbounded, справа иконки. */
+/** Верхняя панель вкладки (M3 small top app bar): 64dp, заголовок titleLarge 22/28 с 16dp, справа иконки 24dp в зоне 48dp. */
 @Composable
 fun TopBar(title: String, scrolled: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
-    val bg = if (scrolled) Sg.c.c else Sg.c.surface
+    val bg by androidx.compose.animation.animateColorAsState(if (scrolled) Sg.c.c else Sg.c.surface, tween(200), label = "tb")
     Row(
-        Modifier.fillMaxWidth().background(bg).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(start = 20.dp, end = 8.dp),
+        Modifier.fillMaxWidth().background(bg).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        T(title, disp(22), modifier = Modifier.weight(1f), maxLines = 1)
+        T(title, ru.sguardo.app.ui.theme.titleL(), modifier = Modifier.weight(1f), maxLines = 1)
         actions()
     }
 }
 
 @Composable
 fun SubTopBar(title: String, onBack: () -> Unit, scrolled: Boolean = false, backIcon: String = "arrowL", actions: @Composable RowScope.() -> Unit = {}) {
-    val bg = if (scrolled) Sg.c.c else Sg.c.surface
+    val bg by androidx.compose.animation.animateColorAsState(if (scrolled) Sg.c.c else Sg.c.surface, tween(200), label = "stb")
     Row(
-        Modifier.fillMaxWidth().background(bg).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(start = 4.dp, end = 8.dp),
+        Modifier.fillMaxWidth().background(bg).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBtn(backIcon, onBack)
-        FitText(title, disp(22), modifier = Modifier.weight(1f).padding(start = 4.dp))
+        IconBtn(backIcon, onBack, iconSize = 24.dp)
+        FitText(title, ru.sguardo.app.ui.theme.titleL(), modifier = Modifier.weight(1f).padding(start = 4.dp))
         actions()
     }
 }
 
 @Composable
-fun IconBtn(icon: String, onClick: () -> Unit, tint: Color = Sg.c.fg, size: Dp = 48.dp, iconSize: Dp = 22.dp, badge: Int = 0, modifier: Modifier = Modifier) {
+fun IconBtn(icon: String, onClick: () -> Unit, tint: Color = Sg.c.fg, size: Dp = 48.dp, iconSize: Dp = 24.dp, badge: Int = 0, modifier: Modifier = Modifier) {
     Box(modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Ic(icon, tint, size = iconSize)
         if (badge > 0) Badge(badge, Modifier.align(Alignment.TopEnd).offset((-8).dp, 8.dp))
@@ -130,9 +130,9 @@ fun IconBtn(icon: String, onClick: () -> Unit, tint: Color = Sg.c.fg, size: Dp =
 fun Badge(n: Int, modifier: Modifier = Modifier, border: Color? = null) {
     Box(
         modifier.heightIn(min = 16.dp).widthIn(min = 16.dp).let { if (border != null) it.border(1.5.dp, border, RoundedCornerShape(9.dp)) else it }
-            .background(Sg.c.wine, RoundedCornerShape(9.dp)).padding(horizontal = 4.dp),
+            .background(Sg.c.red, RoundedCornerShape(9.dp)).padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(n.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = Onest) }
+    ) { Text(n.toString(), color = Color.White, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, fontFamily = ru.sguardo.app.ui.theme.Roboto) }
 }
 
 /** Кнопка кабинета в шапке: аватар «В». */
@@ -143,35 +143,29 @@ fun MeButton(name: String, onClick: () -> Unit) {
     }
 }
 
-/** Переключатель «Все / Непрочитанные / Ждут ответа» (.seg на Android): контур, бегунок, галочка у выбранного. Ширина кнопок — по тексту. */
+/** Переключатель (M3 outlined segmented button): 40dp, полное скругление, обводка 1dp outline, сегменты через черту,
+ *  выбранный — secondaryContainer; счётчик 20dp. check — галочка у выбранного (период в «Сводке»). Ширина сегментов — по тексту. */
 @Composable
-fun Seg(options: List<Triple<String, String, Int>>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, hpad: Dp = 16.dp) {
-    val idx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val weights = options.map { (_, l, n) -> l.length + 6f + (if (n > 0) 3.5f else 0f) }
-    val total = weights.sum()
-    BoxWithConstraints(
-        modifier.fillMaxWidth().padding(horizontal = hpad).border(1.dp, Sg.c.outline, RoundedCornerShape(22.dp)).padding(3.dp)
-    ) {
-        val W = maxWidth
-        val x by animateDpAsState(W * (weights.take(idx).sum() / total), spring(dampingRatio = 0.78f, stiffness = 900f), label = "segx")
-        val w by animateDpAsState(W * (weights[idx] / total), spring(dampingRatio = 0.78f, stiffness = 900f), label = "segw")
-        Box(Modifier.offset(x = x).width(w).height(36.dp).background(Sg.c.sc, RoundedCornerShape(18.dp)))
-        Row(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, (k, label, n) ->
-                val on = k == selected
-                Row(
-                    Modifier.weight(weights[i]).height(36.dp).clip(RoundedCornerShape(18.dp)).clickable { onSelect(k) }.padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AnimatedVisibility(on, enter = fadeIn(tween(120)) + expandHorizontally(tween(160)), exit = fadeOut(tween(80)) + shrinkHorizontally(tween(120))) {
-                        Ic("check", if (on) Sg.c.onSc else Sg.c.fg, size = 15.dp, modifier = Modifier.padding(end = 5.dp))
-                    }
-                    T(label, body(12.5f, FontWeight.SemiBold), if (on) Sg.c.onSc else Sg.c.fg, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                    if (n > 0) {
-                        Spacer(Modifier.width(5.dp))
-                        Box(Modifier.heightIn(min = 18.dp).widthIn(min = 18.dp).background(if (on) Sg.c.onSc else Sg.c.primary, RoundedCornerShape(9.dp)).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                            Text(n.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = Onest, color = if (on) Sg.c.sc else Sg.c.onPrimary)
-                        }
+fun Seg(options: List<Triple<String, String, Int>>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, hpad: Dp = 16.dp, check: Boolean = false) {
+    val shape = RoundedCornerShape(20.dp)
+    val weights = options.map { (_, l, n) -> l.length + 6f + (if (n > 0) 3.5f else 0f) + (if (check) 2.5f else 0f) }
+    Row(modifier.fillMaxWidth().padding(horizontal = hpad).height(40.dp).clip(shape).border(1.dp, Sg.c.outline, shape)) {
+        options.forEachIndexed { i, (k, label, n) ->
+            val on = k == selected
+            val bg by androidx.compose.animation.animateColorAsState(if (on) Sg.c.sc else Color.Transparent, tween(180), label = "seg")
+            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Sg.c.outline))
+            Row(
+                Modifier.weight(weights[i]).fillMaxHeight().background(bg).clickable { onSelect(k) }.padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (check) AnimatedVisibility(on, enter = fadeIn(tween(120)) + expandHorizontally(tween(160)), exit = fadeOut(tween(80)) + shrinkHorizontally(tween(120))) {
+                    Ic("check", Sg.c.onSc, size = 18.dp, modifier = Modifier.padding(end = 6.dp))
+                }
+                T(label, body(13.5f, FontWeight.Medium).copy(letterSpacing = .1.sp), if (on) Sg.c.onSc else Sg.c.fg, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                if (n > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.height(20.dp).widthIn(min = 20.dp).background(if (on) Sg.c.onSc else Sg.c.muted, RoundedCornerShape(10.dp)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                        Text(n.toString(), fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = ru.sguardo.app.ui.theme.Roboto, color = if (on) Sg.c.sc else Sg.c.surface)
                     }
                 }
             }
@@ -187,19 +181,22 @@ fun FitText(text: String, style: TextStyle, color: Color = Sg.c.fg, modifier: Mo
         onTextLayout = { if (it.hasVisualOverflow && scale > .55f) scale *= .92f })
 }
 
-/** Чип фильтра (.chip): контур, у выбранного тональная заливка. */
+/** Чип фильтра (M3 filter chip): 32dp, угол 8dp, обводка outline 1dp, текст labelLarge 14 onSurfaceVariant;
+ *  выбранный — secondaryContainer без обводки (+ галочка 18dp при check). */
 @Composable
 fun Chip(text: String, on: Boolean = false, leading: (@Composable () -> Unit)? = null, trailingIcon: String? = null, check: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(8.dp)
+    val fg = if (on) Sg.c.onSc else Sg.c.muted
     Row(
-        Modifier.height(34.dp).clip(shape).background(if (on) Sg.c.sc else Color.Transparent)
-            .border(1.dp, if (on) Color.Transparent else Sg.c.outline, shape).clickable(onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.height(32.dp).clip(shape).background(if (on) Sg.c.sc else Color.Transparent)
+            .border(1.dp, if (on) Color.Transparent else Sg.c.outline, shape).clickable(onClick = onClick)
+            .padding(start = if (check && on || leading != null) 8.dp else 12.dp, end = if (trailingIcon != null) 8.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (check && on) Ic("check", Sg.c.onSc, size = 16.dp)
+        if (check && on) Ic("check", Sg.c.onSc, size = 18.dp)
         leading?.invoke()
-        T(text, body(13.5f, FontWeight.Medium), if (on) Sg.c.onSc else Sg.c.fg, maxLines = 1)
-        if (trailingIcon != null) Ic(trailingIcon, if (on) Sg.c.onSc else Sg.c.fg, size = 13.dp)
+        T(text, body(14f, FontWeight.Medium).copy(letterSpacing = .1.sp), fg, maxLines = 1)
+        if (trailingIcon != null) Ic(trailingIcon, fg, size = 18.dp)
     }
 }
 

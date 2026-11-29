@@ -265,6 +265,7 @@ fun MainNav(ui: UiState) {
             composable("archive") { ArchiveScreen() }
             composable("notifs") { NotifsScreen() }
             composable("schedule") { ScheduleScreen() }
+            composable("clients") { ClientsScreen(sub = true) }
             composable("folders") { FoldersScreen() }
             composable("chatstyle") { ru.sguardo.app.ui.screens.ChatStyleScreen() }
             composable("appearance") { ru.sguardo.app.ui.screens.AppearanceScreen() }
@@ -277,7 +278,7 @@ fun MainNav(ui: UiState) {
     }
 }
 
-val TABS = listOf(Triple("home", "Сводка", "grid"), Triple("msgs", "Сообщения", "chat"), Triple("clients", "Клиенты", "users"), Triple("pays", "Оплаты", "card"), Triple("more", "Ещё", "ell"))
+val TABS = listOf(Triple("home", "Сводка", "grid"), Triple("msgs", "Чаты", "chat"), Triple("sched", "Расписание", "cal"), Triple("pays", "Оплаты", "card"), Triple("more", "Ещё", "ell"))
 
 @Composable
 fun TabsScreen() {
@@ -289,7 +290,7 @@ fun TabsScreen() {
                 fadeIn(tween(140)) togetherWith fadeOut(tween(0))
             }, label = "tab") { t ->
                 when (t) {
-                    "home" -> HomeScreen(); "msgs" -> MessagesScreen(); "clients" -> ClientsScreen(); "pays" -> PaysScreen(); else -> MoreScreen()
+                    "home" -> HomeScreen(); "msgs" -> MessagesScreen(); "sched" -> ScheduleScreen(tab = true); "pays" -> PaysScreen(); else -> MoreScreen()
                 }
             }
         }
@@ -297,14 +298,22 @@ fun TabsScreen() {
     }
 }
 
-/** Нижняя панель: кружок перекатывается под выбранную вкладку (решение владелицы вместо подсветки). */
+/** Высота панели навигации без системной жестовой зоны. Круг выступает над ней на 12dp. */
+val NAV_H = 72.dp
+
+/**
+ * Нижняя навигация «катящийся круг» (решение владелицы, ANDROID-AUDIT.md п.1): панель во всю ширину 72dp цвета surfaceContainer,
+ * над активной вкладкой круг 52dp цвета primary с бликом, выступает на 12dp; вокруг кольцо 6dp цвета surface — читается как вырез.
+ * Иконка активной вкладки поднимается в круг (onPrimary), подпись под кругом primary 12/16 жирная; неактивные — onSurfaceVariant.
+ * Смена вкладки 560мс: круг едет, на полпути сплющивается (1.18×0.84) и пружинит, иконка прокручивается по ходу движения.
+ */
 @Composable
 fun BottomNav() {
     val ui = LocalUi.current
     val nav = LocalNav.current
     val repo = LocalRepo.current
     val st by repo.state.collectAsState()
-    val unread = st.conversations.filter { !it.archived && !it.muted && !it.trashed }.sumOf { it.unread }
+    val unread = st.conversations.filter { !it.archived && !it.muted && !it.trashed }.count { it.unread > 0 }
     val idx = TABS.indexOfFirst { it.first == ui.tab }.coerceAtLeast(0)
     val pos = remember { Animatable(idx.toFloat()) }
     val squish = remember { Animatable(0f) }
@@ -313,39 +322,47 @@ fun BottomNav() {
     LaunchedEffect(idx) {
         if (idx == from) { pos.snapTo(idx.toFloat()); return@LaunchedEffect }
         val f = from; from = idx
-        launch { pos.animateTo(idx.toFloat(), tween(560, easing = CubicBezierEasing(.3f, 1.2f, .45f, 1f))) }
+        launch { pos.animateTo(idx.toFloat(), tween(560, easing = CubicBezierEasing(.3f, 1.2f, .5f, 1f))) }
         launch { squish.snapTo(0f); squish.animateTo(1f, tween(560)) }
-        launch { spin.snapTo(0f); spin.animateTo((idx - f) * 200f, tween(560, easing = CubicBezierEasing(.3f, 1.1f, .45f, 1f))) }
+        launch { spin.snapTo(-(idx - f) * 170f); spin.animateTo(0f, tween(560, easing = CubicBezierEasing(.3f, 1.1f, .45f, 1f))) }
     }
     var w by remember { mutableIntStateOf(0) }
     val d = LocalDensity.current
-    val circle = Sg.c.sc
-    val dotC = Sg.c.onSc.copy(alpha = .3f)
-    Box(Modifier.fillMaxWidth().background(Sg.c.c).windowInsetsPadding(WindowInsets.navigationBars).onSizeChanged { w = it.width }) {
-        // кружок
+    val prim = Sg.c.primary
+    val ring = Sg.c.surface
+    val hi = androidx.compose.ui.graphics.lerp(prim, Color.White, if (Sg.c.dark) .18f else .3f)
+    val panel = Sg.c.c
+    Box(Modifier.fillMaxWidth().background(panel).windowInsetsPadding(WindowInsets.navigationBars).height(NAV_H).onSizeChanged { w = it.width }) {
+        // круг с кольцом-вырезом
         if (w > 0) {
-            val cell = w / 5f
+            val cell = w / TABS.size.toFloat()
             val k = squish.value
-            val sx = if (k < .45f) 1f + .55f * (k / .45f) else 1f + .55f * (1 - (k - .45f) / .55f)
-            val sy = if (k < .45f) 1f - .18f * (k / .45f) else 1f - .18f * (1 - (k - .45f) / .55f)
-            val r = with(d) { 20.dp.toPx() }
-            Box(Modifier.offset { IntOffset((pos.value * cell + cell / 2 - r).toInt(), with(d) { 8.dp.roundToPx() }) }
-                .size(40.dp).graphicsLayer { scaleX = sx; scaleY = sy }
+            val sx = if (k < .5f) 1f + .18f * (k / .5f) else if (k < .85f) 1.18f - .22f * ((k - .5f) / .35f) else .96f + .04f * ((k - .85f) / .15f)
+            val sy = if (k < .5f) 1f - .16f * (k / .5f) else if (k < .85f) .84f + .2f * ((k - .5f) / .35f) else 1.04f - .04f * ((k - .85f) / .15f)
+            val cx = pos.value * cell + cell / 2
+            Box(Modifier.offset { IntOffset((cx - with(d) { 32.dp.toPx() }).toInt(), with(d) { (-18).dp.roundToPx() }) }
+                .size(64.dp).graphicsLayer { scaleX = sx; scaleY = sy }
                 .drawBehind {
-                    drawCircle(circle)
+                    val r = 26.dp.toPx()
+                    drawCircle(ring, radius = r + 6.dp.toPx())
+                    drawCircle(prim.copy(alpha = .22f), radius = r, center = center + Offset(0f, 3.dp.toPx()))
+                    drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(hi, prim), center = center + Offset(-r * .3f, -r * .4f), radius = r * 1.25f), radius = r)
                 })
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp)) {
+        Row(Modifier.fillMaxSize()) {
             TABS.forEachIndexed { i, (key, label, icon) ->
                 val on = i == idx
-                Column(Modifier.weight(1f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { nav.tab(key) },
+                val lift by androidx.compose.animation.core.animateDpAsState(if (on) (-14).dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = .62f, stiffness = 420f), label = "lift")
+                val tint by androidx.compose.animation.animateColorAsState(if (on) Sg.c.onPrimary else Sg.c.muted, tween(220), label = "tint")
+                Column(Modifier.weight(1f).fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { nav.tab(key) }
+                    .padding(top = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(width = 40.dp, height = 32.dp), contentAlignment = Alignment.Center) {
-                        Ic(icon, if (on) Sg.c.onSc else Sg.c.muted)
-                        if (key == "msgs" && unread > 0) Badge(unread, Modifier.align(Alignment.TopStart).offset(26.dp, (-4).dp), border = Sg.c.c)
+                    Box(Modifier.size(width = 48.dp, height = 28.dp).offset(y = lift), contentAlignment = Alignment.Center) {
+                        Ic(icon, tint, size = 24.dp, modifier = Modifier.graphicsLayer { rotationZ = if (on) spin.value else 0f })
+                        if (key == "msgs" && unread > 0) Badge(unread, Modifier.align(Alignment.TopEnd).offset((-2).dp, (-4).dp), border = if (on) prim else panel)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    T(label, body(12f, if (on) FontWeight.Bold else FontWeight.Medium), if (on) Sg.c.fg else Sg.c.muted, maxLines = 1)
+                    Spacer(Modifier.height(6.dp))
+                    T(label, body(12f, if (on) FontWeight.Bold else FontWeight.Medium).copy(lineHeight = 16.sp, letterSpacing = .3.sp), if (on) Sg.c.primary else Sg.c.muted, maxLines = 1)
                 }
             }
         }
@@ -403,8 +420,8 @@ fun DialogCard(d: DialogSpec, close: () -> Unit) {
     var checked by remember(d) { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 312.dp).fillMaxWidth(.85f).clip(RoundedCornerShape(28.dp)).background(Sg.c.cHigh)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 18.dp)) {
-        T(d.title, body(22f), modifier = Modifier.padding(bottom = 12.dp))
-        if (d.text.isNotBlank()) T(d.text, body(13.5f).copy(lineHeight = 19.sp), Sg.c.muted, modifier = Modifier.padding(bottom = 22.dp))
+        T(d.title, body(24f).copy(lineHeight = 32.sp), modifier = Modifier.padding(bottom = 16.dp))
+        if (d.text.isNotBlank()) T(d.text, body(14f).copy(lineHeight = 20.sp), Sg.c.muted, modifier = Modifier.padding(bottom = 24.dp))
         if (d.check != null) Row(Modifier.padding(bottom = 18.dp).clickable { checked = !checked }, verticalAlignment = Alignment.CenterVertically) {
             CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp) {
                 Checkbox(checked, { checked = it }, colors = CheckboxDefaults.colors(checkedColor = Sg.c.primary, uncheckedColor = Sg.c.outline))
@@ -412,10 +429,11 @@ fun DialogCard(d: DialogSpec, close: () -> Unit) {
             T(d.check, body(14.5f), modifier = Modifier.padding(start = 10.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            T("Отмена", body(14.5f, FontWeight.SemiBold), Sg.c.primary, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = close).padding(horizontal = 14.dp, vertical = 10.dp))
+            T("Отмена", body(14f, FontWeight.Medium), Sg.c.primary, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = close).padding(horizontal = 12.dp, vertical = 10.dp))
             d.buttons.forEach { b ->
-                T(b.text, body(14.5f, FontWeight.SemiBold), if (b.danger) Sg.c.danger else Sg.c.primary,
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { close(); b.action(checked) }.padding(horizontal = 14.dp, vertical = 10.dp))
+                Spacer(Modifier.width(8.dp))
+                T(b.text, body(14f, FontWeight.Medium), if (b.danger) Sg.c.danger else Sg.c.primary,
+                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { close(); b.action(checked) }.padding(horizontal = 12.dp, vertical = 10.dp))
             }
         }
     }
@@ -429,16 +447,17 @@ fun ToastHost(repo: Repo) {
     LaunchedEffect(repo) {
         repo.toasts.collect { t -> cur = t; launch { delay(3200); if (cur?.id == t.id) cur = null } }
     }
-    Box(Modifier.fillMaxSize().imePadding().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 92.dp), contentAlignment = Alignment.BottomCenter) {
+    // снекбар M3: над панелью навигации (её круг выступает на 12dp), над полем ввода в чате
+    Box(Modifier.fillMaxSize().imePadding().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = NAV_H + 32.dp), contentAlignment = Alignment.BottomCenter) {
         var shown by remember { mutableStateOf<ToastMsg?>(null) }
         if (cur != null) shown = cur
         AnimatedVisibility(cur != null, enter = fadeIn(tween(400, easing = EaseM3)) + slideInVertically(tween(400, easing = EaseM3)) { it / 3 }, exit = fadeOut(tween(220))) {
             shown?.let { t ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).shadowCompat(4.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(Sg.c.inv)
-                    .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T(t.text, body(14f, FontWeight.Medium), Sg.c.onInv, modifier = Modifier.weight(1f))
-                    if (t.undo != null) T("Отменить", body(14f, FontWeight.Bold), if (Sg.c.dark) Color(0xFF1F4E50) else Sg.c.pc,
-                        modifier = Modifier.clickable { cur = null; t.undo.invoke() }.padding(horizontal = 8.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp).shadowCompat(3.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Sg.c.inv)
+                    .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T(t.text, body(14f).copy(lineHeight = 20.sp), Sg.c.onInv, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+                    if (t.undo != null) T("Отменить", body(14f, FontWeight.Medium), Sg.c.iprim,
+                        modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { cur = null; t.undo.invoke() }.padding(horizontal = 12.dp, vertical = 10.dp))
                 }
             }
         }

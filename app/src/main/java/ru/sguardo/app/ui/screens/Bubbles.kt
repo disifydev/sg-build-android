@@ -174,10 +174,9 @@ fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (
     val reaction = m.reactions?.firstOrNull()?.emoji
     when (m.kind) {
         "circle" -> CircleMsg(m, compact)
-        "voice" -> Column(Modifier.widthIn(max = 290.dp).bubbleBg(bg, out, shape, tail).clip(shape).padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
-            VoiceRow(m, out, fg)
+        "voice" -> Column(Modifier.widthIn(max = 300.dp).bubbleBg(bg, out, shape, tail).clip(shape).padding(start = 7.dp, end = 10.dp, top = 7.dp, bottom = 6.dp)) {
+            VoiceRow(m, out, fg) { Meta(m, fg) }
             if (reaction != null) ReactionChip(reaction, fg)
-            Row(Modifier.align(Alignment.End)) { Meta(m, fg) }
         }
         "photo", "video" -> Column(Modifier.width(250.dp).bubbleBg(bg, out, shape, tail).clip(shape).padding(3.dp)) {
             val repo = LocalRepo.current; val ov = LocalOv.current; val ctx = LocalContext.current
@@ -276,7 +275,7 @@ private fun barH(k: Int, seed: Int) = 25f + abs(sin(k * 1.7 + seed)).toFloat() *
 
 /** Голосовое: кнопка, волна, длительность; проигрывание через MediaPlayer (кука сессии — только своему серверу). */
 @Composable
-fun VoiceRow(m: Message, out: Boolean, fg: Color) {
+fun VoiceRow(m: Message, out: Boolean, fg: Color, meta: @Composable () -> Unit = {}) {
     val repo = LocalRepo.current
     val ctx = LocalContext.current
     val len = (m.att?.duration ?: 0.0).toInt().coerceAtLeast(1)
@@ -298,36 +297,69 @@ fun VoiceRow(m: Message, out: Boolean, fg: Color) {
     }
     val seed = m.id.hashCode() % 97
     val wave = m.att?.waveform
-    Row(Modifier.widthIn(min = 210.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(if (out) chatOutFg() else Sg.c.teal).clickable {
-            if (playing) { playing = false; player.value?.pause(); hub.release(m.id); return@clickable }
-            hub.claim(m.id)
-            val url = imageUrl(repo, m.att)
-            if (url != null && (!repo.demo.value || url.startsWith("file:"))) {
-                if (player.value == null) {
-                    val mp = MediaPlayer()
-                    try {
-                        val headers = if (repo.api.isOwn(url)) mapOf("Cookie" to repo.api.cookies.loadForRequest(repo.api.url("/")).joinToString("; ") { "${it.name}=${it.value}" }) else emptyMap()
-                        mp.setDataSource(ctx, Uri.parse(url), headers)
-                        mp.setOnPreparedListener { it.start(); playing = true }
-                        mp.setOnCompletionListener { playing = false; pos = 0f; hub.release(m.id) }
-                        mp.setOnErrorListener { _, _, _ -> playing = false; repo.toast("Не получилось воспроизвести голосовое"); true }
-                        mp.prepareAsync(); player.value = mp
-                    } catch (_: Exception) { repo.toast("Не получилось включить голосовое") }
-                } else { player.value?.start(); playing = true }
-            } else playing = true
-        }, contentAlignment = Alignment.Center) { Ic(if (playing) "pause" else "play", if (out) chatOut() else Sg.c.onTeal, size = 16.dp) }
-        Spacer(Modifier.width(10.dp))
-        Row(Modifier.weight(1f).height(28.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            val n = 26
-            repeat(n) { k ->
-                val hv = if (wave != null && wave.isNotEmpty()) 15f + wave[(k * wave.size / n).coerceAtMost(wave.size - 1)] / 31f * 85f else barH(k, seed)
-                val on = playing || pos > 0 && k.toFloat() / n < pos / len
-                Box(Modifier.weight(1f).fillMaxHeight(hv / 100f).clip(RoundedCornerShape(2.dp)).background(fg.copy(alpha = if (on && k.toFloat() / n < pos / len) 1f else .35f)))
+    // как в Telegram: кнопка, справа волна и кнопка расшифровки, под волной длительность, время и галочки справа внизу
+    var tr by remember(m.id) { mutableStateOf(m.transcript) }
+    var trOpen by remember(m.id) { mutableStateOf(false) }
+    var trLoading by remember { mutableStateOf(false) }
+    val ov = LocalOv.current
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(if (out) chatOutFg() else Sg.c.teal).clickable {
+                if (playing) { playing = false; player.value?.pause(); hub.release(m.id); return@clickable }
+                hub.claim(m.id)
+                val url = imageUrl(repo, m.att)
+                if (url != null && (!repo.demo.value || url.startsWith("file:"))) {
+                    if (player.value == null) {
+                        val mp = MediaPlayer()
+                        try {
+                            val headers = if (repo.api.isOwn(url)) mapOf("Cookie" to repo.api.cookies.loadForRequest(repo.api.url("/")).joinToString("; ") { "${it.name}=${it.value}" }) else emptyMap()
+                            mp.setDataSource(ctx, Uri.parse(url), headers)
+                            mp.setOnPreparedListener { it.start(); playing = true }
+                            mp.setOnCompletionListener { playing = false; pos = 0f; hub.release(m.id) }
+                            mp.setOnErrorListener { _, _, _ -> playing = false; repo.toast("Не получилось воспроизвести голосовое"); true }
+                            mp.prepareAsync(); player.value = mp
+                        } catch (_: Exception) { repo.toast("Не получилось включить голосовое") }
+                    } else { player.value?.start(); playing = true }
+                } else playing = true
+            }, contentAlignment = Alignment.Center) { Ic(if (playing) "pause" else "play", if (out) chatOut() else Sg.c.onTeal, size = 18.dp) }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // ширина волны зависит от длительности, как в Telegram
+                    val waveW = (110 + len.coerceAtMost(60) * 2).coerceAtMost(200)
+                    Row(Modifier.width(waveW.dp).height(24.dp), horizontalArrangement = Arrangement.spacedBy(1.5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val n = waveW / 5
+                        repeat(n) { k ->
+                            val hv = if (wave != null && wave.isNotEmpty()) 14f + wave[(k * wave.size / n).coerceAtMost(wave.size - 1)] / 31f * 86f else barH(k, seed)
+                            val played = (playing || pos > 0) && k.toFloat() / n < pos / len
+                            Box(Modifier.weight(1f).fillMaxHeight(hv / 100f).clip(RoundedCornerShape(1.5.dp)).background(fg.copy(alpha = if (played) 1f else .38f)))
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    // расшифровка (→A)
+                    Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(fg.copy(alpha = .14f)).clickable {
+                        if (tr != null) { trOpen = !trOpen; return@clickable }
+                        if (trLoading) return@clickable
+                        repo.withAiConsent(ov) {
+                            trLoading = true
+                            repo.scope.launch { val t = repo.transcribe(m.id); trLoading = false; if (t != null) { tr = t; trOpen = true } }
+                        }
+                    }, contentAlignment = Alignment.Center) {
+                        if (trLoading) androidx.compose.material3.CircularProgressIndicator(color = fg, strokeWidth = 2.dp, modifier = Modifier.size(15.dp))
+                        else T(if (trOpen) "A↑" else "→A", body(11.5f, FontWeight.Bold), fg)
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T(if (playing || pos > 0) Fmt.dur(pos.toInt()) else Fmt.dur(len), body(11.5f), fg.copy(alpha = .75f))
+                    Spacer(Modifier.weight(1f))
+                    meta()
+                }
             }
         }
-        Spacer(Modifier.width(10.dp))
-        T(if (playing || pos > 0) Fmt.dur(pos.toInt()) else Fmt.dur(len), body(11f), fg.copy(alpha = .7f), modifier = Modifier.width(30.dp))
+        androidx.compose.animation.AnimatedVisibility(trOpen && tr != null) {
+            T(tr?.text?.trim()?.ifBlank { null } ?: "Речь не распознана", body(14.5f).copy(lineHeight = 20.sp), fg, modifier = Modifier.padding(start = 4.dp, end = 2.dp, top = 8.dp, bottom = 2.dp).widthIn(max = 260.dp))
+        }
     }
 }
 

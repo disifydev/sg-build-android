@@ -124,7 +124,7 @@ fun MoreScreen() {
     val mods by repo.modules.collectAsState()
     val tutor = ru.sguardo.app.ui.tutorOn()
     val tutorPref by repo.prefs.tutor.collectAsState()
-    TabPage("Ещё", actions = { HeadActions(me = false) }) {
+    TabPage("Ещё", actions = {}) {
         // профиль, как «Мой профиль» в Telegram
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(24.dp)).background(Sg.c.cLow).clickable { nav.go("account") }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -140,7 +140,7 @@ fun MoreScreen() {
         val kl = remember(st, extra) { allClasses(repo, st).size }
         Spacer(Modifier.height(18.dp))
         Grp {
-            Gi("Расписание", icon = "cal", value = if (today > 0) "сегодня $today" else null, onClick = { nav.go("schedule") }) { Chev() }
+            Gi("Клиенты", icon = "users", value = "${st.contacts.size}", onClick = { nav.go("clients") }) { Chev() }
             Gi(if (tutor) "Папки и классы" else "Папки", icon = "sliders", value = if (tutor) "${st.folders.size} · $kl" else "${st.folders.size}", onClick = { nav.go("folders") }) { Chev() }
             if (mods?.partners == true || user?.features?.partners == true) Gi("Партнёры", icon = "users", onClick = { nav.go("partners") }) { Chev() }
             val s = acc?.sessions ?: 1
@@ -552,9 +552,9 @@ fun NotifsScreen() {
                 list.forEach { n -> NRow(n, n.id in fresh) {
                     when {
                         n.target.startsWith("chat:") -> nav.chat(n.target.removePrefix("chat:"))
-                        n.target == "sched" -> nav.go("schedule")
+                        n.target == "sched" -> nav.tab("sched")
                         n.target == "pays" -> nav.tab("pays")
-                        else -> nav.tab("clients")
+                        else -> nav.go("clients")
                     }
                 } }
             }

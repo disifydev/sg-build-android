@@ -167,10 +167,9 @@ fun MessagesScreen() {
     }
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 28 } }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Сообщения", scrolled) { HeadActions() }
+        TopBar("Чаты", scrolled) { HeadActions() }
         LazyColumn(Modifier.fillMaxSize().nestedScroll(conn), state = list) {
             item {
-                T("все переписки из соцсетей", body(14f), Sg.c.muted, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
                 if (!online) OfflineBanner()
                 SearchField(ui.q, { ui.q = it })
                 VGap(10.dp)

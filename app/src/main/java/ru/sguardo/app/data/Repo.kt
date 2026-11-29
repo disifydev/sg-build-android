@@ -253,6 +253,21 @@ class Repo private constructor(val ctx: Context) {
         scope.launch { runCatching { api.get<ModulesResponse>("/api/me/modules/") }.getOrNull()?.let { modules.value = it.modules } }
     }
 
+    /** Расшифровка голосового или кружка (ИИ на сервере). null — ошибка, тост уже показан. */
+    suspend fun transcribe(messageId: String): Transcript? {
+        if (demo.value) { kotlinx.coroutines.delay(700); return Transcript("Добрый день! Хотела уточнить: можно перенести встречу на четверг, на семь вечера? И пришлите, пожалуйста, ссылку на оплату.", "ru") }
+        return try { api.post<Transcript>("/api/media/transcribe/", obj("messageId" to messageId)) } catch (e: Exception) { toast(friendly(e)); null }
+    }
+
+    /** Перед первым использованием ИИ спрашиваем согласие (требование App Store и Google Play), дальше не спрашиваем. */
+    fun withAiConsent(ov: ru.sguardo.app.ui.Overlays, go: () -> Unit) {
+        val sp = ctx.getSharedPreferences("sg_perm", Context.MODE_PRIVATE)
+        if (sp.getBoolean("ai_ok", false) || demo.value) { go(); return }
+        ov.confirm(ru.sguardo.app.ui.DialogSpec("Расшифровать с помощью ИИ?",
+            "Голосовое отправится на распознавание речи на сервер Sguardo и в сервис ИИ. Текст увидите только вы и ваши сотрудники.",
+            buttons = listOf(ru.sguardo.app.ui.DialogBtn("Разрешить") { sp.edit().putBoolean("ai_ok", true).apply(); go() })))
+    }
+
     /** «Партнёры» клуба за N дней; null — ошибка или нет доступа. */
     suspend fun partners(days: Int): List<ClubPartner>? {
         if (demo.value) { kotlinx.coroutines.delay(300); return listOf(

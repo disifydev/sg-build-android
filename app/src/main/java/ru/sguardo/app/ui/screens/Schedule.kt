@@ -68,7 +68,7 @@ import java.time.LocalDate
 
 /** Расписание недели: дни сверху, занятия дня, добавление и правка. */
 @Composable
-fun ScheduleScreen() {
+fun ScheduleScreen(tab: Boolean = false) {
     val repo = LocalRepo.current; val nav = LocalNav.current; val ov = LocalOv.current
     var day by remember { mutableStateOf(Clock.today()) }
     val week = Fmt.weekStart(day)
@@ -82,7 +82,9 @@ fun ScheduleScreen() {
     fun dayOf(l: Lesson) = Clock.local(parseIso(l.startsAt)).toLocalDate()
     Box(Modifier.fillMaxSize().background(Sg.c.surface)) {
         Column(Modifier.fillMaxSize()) {
-            SubTopBar("Расписание", { nav.back() }, scrolled = scroll.value > 28)
+            if (tab) ru.sguardo.app.ui.TopBar("Расписание", scroll.value > 28) {
+                ru.sguardo.app.ui.IconBtn("cal", { day = Clock.today() })
+            } else SubTopBar("Расписание", { nav.back() }, scrolled = scroll.value > 28)
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 VGap(8.dp)
                 if (blocked) Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clip(RoundedCornerShape(20.dp)).background(Sg.c.cLow).padding(16.dp)) {
@@ -129,7 +131,7 @@ fun ScheduleScreen() {
                 VGap(120.dp)
             }
         }
-        Fab("plus", "Занятие", true, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 36.dp)) { ov.openSheet { LessonEditSheet(day, null, null) } }
+        Fab("plus", "Занятие", true, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (tab) 32.dp else 36.dp)) { ov.openSheet { LessonEditSheet(day, null, null) } }
     }
 }
 

@@ -98,7 +98,7 @@ import ru.sguardo.app.ui.theme.disp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ClientsScreen() {
+fun ClientsScreen(sub: Boolean = false) {
     val repo = LocalRepo.current; val ui = LocalUi.current; val nav = LocalNav.current; val ov = LocalOv.current
     val st by repo.state.collectAsState()
     val load by repo.load.collectAsState()
@@ -114,7 +114,10 @@ fun ClientsScreen() {
     val groups = remember(st, extra) { allGroups(repo, st) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("Клиенты", scroll.value > 28) {
+            // «Клиенты» теперь в «Ещё» (вкладки: Сводка, Чаты, Расписание, Оплаты, Ещё)
+            if (sub) ru.sguardo.app.ui.SubTopBar("Клиенты", { nav.back() }, scrolled = scroll.value > 28) {
+                IconBtn("plus", { ov.openSheet { NewClientSheet() } })
+            } else TopBar("Клиенты", scroll.value > 28) {
                 IconBtn("sliders", { nav.go("folders") })
                 MeButton(user?.name?.take(1) ?: "В") { nav.go("account") }
             }
@@ -148,7 +151,7 @@ fun ClientsScreen() {
                 VGap(120.dp)
             }
         }
-        Fab("userPlus", "Клиент", fabOpen, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp)) { ov.openSheet { NewClientSheet() } }
+        if (!sub) Fab("userPlus", "Клиент", fabOpen, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp)) { ov.openSheet { NewClientSheet() } }
     }
 }
 
