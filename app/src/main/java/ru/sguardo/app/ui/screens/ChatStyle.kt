@@ -55,7 +55,7 @@ val LocalChatStyle = compositionLocalOf { ChatStyle(null, null, 18.dp, 1f, true)
 /** Цветовые темы, как лента тем в Telegram: обои + цвет своих сообщений (светлая и тёмная). */
 data class ChatTheme(val key: String, val name: String, val icon: String, val wall: String, val light: Pair<Long, Long>?, val dark: Pair<Long, Long>?)
 val CHAT_THEMES = listOf(
-    ChatTheme("classic", "Классика", "edit", "school", null, null),
+    ChatTheme("classic", "Классика", "edit", "dawn", null, null),
     ChatTheme("lilac", "Сирень", "heart", "lilac", 0xFFC2B2F7 to 0xFF1D1340, 0xFF6E58C9 to 0xFFFFFFFF),
     ChatTheme("mint", "Мята", "leaf", "mint", 0xFFAEE3CB to 0xFF0F2A20, 0xFF2F7A5E to 0xFFFFFFFF),
     ChatTheme("peach", "Персик", "sun", "peach", 0xFFF8C7AD to 0xFF3A1D10, 0xFFB8643E to 0xFFFFFFFF),
@@ -76,6 +76,8 @@ fun rememberChatStyle(): ChatStyle {
 }
 
 @Composable fun chatOut(): Color = LocalChatStyle.current.out ?: Sg.c.pc
+/** входящий пузырь: почти белый на светлых обоях, тёмно-серый в тёмной теме (макет Android) */
+@Composable fun chatIn(): Color = if (Sg.c.dark) Color(0xFF2A2B2E) else Color(0xFFFCFAF6)
 @Composable fun chatOutFg(): Color = LocalChatStyle.current.outFg ?: Sg.c.onPc
 
 /** «Ещё → Оформление», как в Telegram: предпросмотр, лента цветовых тем, обои, тема, текст, углы, анимации. */

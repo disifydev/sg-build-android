@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -239,28 +241,28 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
             .clip(RoundedCornerShape((k * 30).dp)).background(Sg.c.surface).imePadding()
             .then(if ((hidden != null || rec.value?.circle == true) && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(if (rec.value?.circle == true) 22.dp else 14.dp) else Modifier)) {
             // шапка
-            Row(Modifier.fillMaxWidth().background(Sg.c.c).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(if (sel != null) Sg.c.sc else Sg.c.surface).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (sel != null) {
-                    IconBtn("x", { sel = null })
-                    T(sel!!.size.toString(), body(20f, FontWeight.Bold), modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    IconBtn("x", { sel = null }, tint = Sg.c.onSc)
+                    T(sel!!.size.toString(), ru.sguardo.app.ui.theme.titleL(), Sg.c.onSc, modifier = Modifier.weight(1f).padding(start = 8.dp))
                     IconBtn("fwd", { if (sel!!.isEmpty()) repo.toast("Выберите сообщения") else openForward(ov, repo, id, sel!!.toList()) { sel = null } })
                     IconBtn("trash", { if (sel!!.isEmpty()) repo.toast("Выберите сообщения") else askDeleteMsgs(ov, repo, id, sel!!.toList(), msgs) { sel = null } })
                 } else {
                     IconBtn("arrowL", { nav.back() })
                     Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(12.dp)).clickable { nav.go("profile/$id") }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         val bookName = repo.bookName(contact)
-                        Avatar(if (bookName == null && contact?.phone != null && contact.name == contact.phone) contact.phone else repo.nameOf(contact), 40.dp, conv.network, ring = Sg.c.c)
-                        Spacer(Modifier.width(9.dp))
+                        Avatar(if (bookName == null && contact?.phone != null && contact.name == contact.phone) contact.phone else repo.nameOf(contact), 40.dp, conv.network, ring = Sg.c.surface)
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            T(repo.nameOf(contact), body(15f, FontWeight.SemiBold), maxLines = 1)
+                            T(repo.nameOf(contact), body(16f, FontWeight.Medium), maxLines = 1)
                             val tp = typingAll[id]; val pr = presence[id]
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 when {
-                                    tp != null -> T(if (tp.first == "recording") "записывает…" else "печатает…", body(11.5f), Sg.c.teal, maxLines = 1)
-                                    pr?.online == true -> T("в сети", body(11.5f), Sg.c.teal, maxLines = 1)
-                                    bookName != null -> { Ic("book", Sg.c.muted, size = 13.dp); Spacer(Modifier.width(4.dp)); T("в контактах · ${contact?.phone ?: contact?.handle ?: ""}", body(11.5f), Sg.c.muted, maxLines = 1) }
-                                    else -> T(Nets.name(conv.network) + ((contact?.handle ?: contact?.phone)?.let { " · $it" } ?: "") +
-                                        (pr?.lastSeen?.let { " · " + Fmt.lastSeen(parseIso(it)) } ?: ""), body(11.5f), Sg.c.muted, maxLines = 1)
+                                    tp != null -> T(if (tp.first == "recording") "записывает…" else "печатает…", body(13f), Sg.c.primary, maxLines = 1)
+                                    pr?.online == true -> T("в сети", body(13f), Sg.c.primary, maxLines = 1)
+                                    bookName != null -> { Ic("book", Sg.c.muted, size = 13.dp); Spacer(Modifier.width(4.dp)); T("в контактах · ${contact?.phone ?: contact?.handle ?: ""}", body(13f), Sg.c.muted, maxLines = 1) }
+                                    else -> T(Nets.name(conv.network) + (pr?.lastSeen?.let { " · " + Fmt.lastSeen(parseIso(it)) } ?: ((contact?.handle ?: contact?.phone)?.let { " · $it" } ?: "")),
+                                        body(13f), Sg.c.muted, maxLines = 1)
                                 }
                             }
                         }
@@ -283,12 +285,6 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                 IconBtn("x", { repo.pinMessage(id, pinned.id, false) }, size = 36.dp, iconSize = 16.dp)
             }
             val sch = scheduledAll[id].orEmpty()
-            if (sch.isNotEmpty() && sel == null) Row(Modifier.fillMaxWidth().background(Sg.c.cLow).clickable { openScheduledList(ov, repo, id) }.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Ic("clock", Sg.c.teal, size = 16.dp); Spacer(Modifier.width(8.dp))
-                T("Запланировано: ${sch.size}", body(13.5f, FontWeight.SemiBold), Sg.c.teal, modifier = Modifier.weight(1f))
-                if (sch.any { it.status == "failed" }) T("Не отправлено", body(12.5f, FontWeight.SemiBold), Sg.c.danger)
-            }
             // обои под лентой и полем ввода, как в Telegram (поле «плавает» на обоях, без тёмной плашки)
             Box(Modifier.weight(1f).fillMaxWidth()) {
             ChatWallpaper(Modifier.matchParentSize())
@@ -300,10 +296,13 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                 LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (typingAll[id] != null) item(key = "typing") { Row(Modifier.fillMaxWidth()) { TypingBubble() } }
+                    // отложенные сообщения — внизу ленты, полупрозрачными пузырями
+                    items(sch.sortedByDescending { it.sendAt }, key = { "sch-" + it.id }) { s -> ScheduledBubble(s, id) }
                     items(rows, key = { r -> when (r) { is Row2.Day -> r.key; is Row2.Msg -> r.m.id } }) { r ->
                         when (r) {
                             is Row2.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                T(r.label, body(12f, FontWeight.SemiBold), Sg.c.muted, modifier = Modifier.background(Sg.c.cHigh, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 5.dp))
+                                T(r.label, body(12.5f, FontWeight.Medium), if (Sg.c.dark) Sg.c.fg else Color.White,
+                                    modifier = Modifier.background(if (Sg.c.dark) Color.White.copy(alpha = .1f) else Color(0xFF6E6457).copy(alpha = .45f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
                             }
                             is Row2.Msg -> MsgRow(r.m, r.prev, r.next, conv, sel, hidden == r.m.id, fresh = r.m.id !in seenIds && kotlin.math.abs(Clock.now() - r.m.time) < 60_000,
                                 onTap = { if (sel != null) sel = sel!!.let { s -> if (r.m.id in s) s - r.m.id else s + r.m.id } },
@@ -430,14 +429,18 @@ fun ChatMenu(conv: Conversation, inChat: Boolean, onSelect: () -> Unit = {}) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconBtn("morev", { open = true })
-        DropdownMenu(open, { open = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(6.dp)) {
-            if (inChat) MenuItem("Профиль", "user") { open = false; nav.go("profile/${conv.id}") }
-            MenuItem("Открыть в ${Nets.name(conv.network)}", "ext") { open = false; openInNetwork(ctx, repo, conv) }
-            MenuItem(if (conv.pinnedAt != null) "Открепить" else "Закрепить", "pin") { open = false; repo.setConvFlag(conv.id, "pinned", conv.pinnedAt == null, if (conv.pinnedAt == null) "Чат закреплён" else "Чат откреплён") }
-            MenuItem(if (conv.muted) "Включить уведомления" else "Выключить уведомления", if (conv.muted) "bell" else "bellOff") {
+        DropdownMenu(open, { open = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
+            MenuItem(if (conv.pinnedAt != null) "Открепить чат" else "Закрепить чат", "pin") { open = false; repo.setConvFlag(conv.id, "pinned", conv.pinnedAt == null, if (conv.pinnedAt == null) "Чат закреплён" else "Чат откреплён") }
+            MenuItem(if (conv.muted) "Со звуком" else "Без звука", if (conv.muted) "bell" else "bellOff") {
                 open = false; repo.setConvFlag(conv.id, "muted", !conv.muted, if (conv.muted) "Уведомления из чата включены" else "Уведомления из чата выключены")
             }
+            MenuItem(if (conv.archived) "Вернуть из архива" else "В архив", "archive") {
+                open = false; val was = conv.archived
+                repo.setConvFlag(conv.id, "archived", !was, if (!was) "Чат в архиве" else "Чат вернулся из архива", undo = { repo.setConvFlag(conv.id, "archived", was) })
+            }
             if (inChat) MenuItem("Выбрать сообщения", "selc") { open = false; onSelect() }
+            MenuItem("Открыть в ${Nets.name(conv.network)}", "ext") { open = false; openInNetwork(ctx, repo, conv) }
+            androidx.compose.material3.HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
             MenuItem("Удалить чат", "trash", danger = true) { open = false; askDeleteChat(repo, ov, conv.id) { nav.back() } }
         }
     }
@@ -497,7 +500,7 @@ private fun MsgContext(m: Message, conv: Conversation, topY: Float, close: () ->
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (android.os.Build.VERSION.SDK_INT >= 31) .38f else .55f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close)) {
         Column(Modifier.fillMaxWidth().offset { IntOffset(0, y.roundToInt()) }.padding(horizontal = 12.dp),
             horizontalAlignment = if (m.isOut) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (reacts) Row(Modifier.shadowCompat(4.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).background(Sg.c.cHigh).padding(horizontal = 6.dp, vertical = 5.dp)) {
+            if (reacts) Row(Modifier.shadowCompat(3.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).background(Sg.c.c).padding(horizontal = 6.dp, vertical = 5.dp)) {
                 RX.forEachIndexed { i, e ->
                     val s = remember { Animatable(0f) }
                     LaunchedEffect(Unit) { kotlinx.coroutines.delay(i * 28L); s.animateTo(1f, spring(dampingRatio = .45f, stiffness = 500f)) }
@@ -513,14 +516,14 @@ private fun MsgContext(m: Message, conv: Conversation, topY: Float, close: () ->
             LaunchedEffect(Unit) { ms.animateTo(1f, spring(dampingRatio = .6f, stiffness = 400f)) }
             Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).widthIn(min = 236.dp).graphicsLayer { scaleX = ms.value; scaleY = ms.value; alpha = ((ms.value - .5f) * 2).coerceIn(0f, 1f)
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.isOut) 1f else 0f, 0f) }
-                .shadowCompat(10.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Sg.c.cHigh).padding(vertical = 6.dp)) {
-                if (m.isOut && !m.pending) Row(Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Ic("checks", Sg.c.muted, size = 13.dp); Spacer(Modifier.width(6.dp))
-                    T("Отправлено ${if (Clock.local(m.time).toLocalDate() == Clock.today()) "сегодня" else Fmt.dayMonth(m.time)} в ${Fmt.hm(m.time)}", body(12.5f), Sg.c.muted)
+                .shadowCompat(3.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Sg.c.c).padding(vertical = 8.dp)) {
+                if (m.isOut && !m.pending) Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ic("checks", Sg.c.muted, size = 16.dp); Spacer(Modifier.width(8.dp))
+                    T("Отправлено ${if (Clock.local(m.time).toLocalDate() == Clock.today()) "сегодня" else Fmt.dayMonth(m.time)} в ${Fmt.hm(m.time)}", body(13f), Sg.c.muted)
                 }
                 items.forEach { (t, ic, fn) ->
                     // «Выбрать» отдельно, под чертой, как в Telegram
-                    if (ic == "selc") androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    if (ic == "selc") androidx.compose.material3.HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
                     PvItem(t, ic, danger = ic == "trash", onClick = fn)
                 }
             }
@@ -561,34 +564,113 @@ fun openForward(ov: Overlays, repo: Repo, fromConv: String, ids: List<String>, a
     }
 }
 
-/** «Отправить позже»: быстрые варианты и выбор даты и времени. */
+/** «Отправить позже» (её слово: «просто календарик с выбором даты и времени»): M3 date picker (docked) и ввод времени M3. */
 fun openLater(ov: Overlays, repo: Repo, ctx: Context, convId: String, text: String, replyTo: String?, after: () -> Unit) {
+    ov.openSheet { LaterSheet(convId, text, replyTo, after) }
+}
+
+private val MONTHS_NOM = listOf("Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь")
+
+/** «сегодня в 18:30», «завтра в 10:00», «2 дек в 09:00» */
+fun laterLabel(at: Long): String {
+    val d = Clock.local(at).toLocalDate(); val t = Clock.today()
+    val day = when (d) { t -> "сегодня"; t.plusDays(1) -> "завтра"; else -> Fmt.dayMonth(d) }
+    return "$day в ${Fmt.hm(at)}"
+}
+
+@Composable
+fun androidx.compose.foundation.layout.ColumnScope.LaterSheet(convId: String, text: String, replyTo: String?, after: () -> Unit) {
+    val repo = LocalRepo.current; val ov = LocalOv.current
     val today = Clock.today()
-    val nowH = Clock.local(Clock.now()).hour
-    val opts = buildList {
-        if (nowH < 19) add(Triple("Сегодня вечером", "19:00", Clock.at(today, 19, 0)))
-        add(Triple("Завтра утром", "10:00", Clock.at(today.plusDays(1), 10, 0)))
-        add(Triple("В понедельник", "09:00", Clock.at(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)), 9, 0)))
+    val def = remember { Clock.local(Clock.now()).plusHours(1).withMinute(0) }
+    var day by remember { mutableStateOf(def.toLocalDate()) }
+    var month by remember { mutableStateOf(def.toLocalDate().withDayOfMonth(1)) }
+    var hh by remember { mutableStateOf("%02d".format(def.hour)) }
+    var mm by remember { mutableStateOf("00") }
+    SheetTitle("Отправить позже")
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        T("${MONTHS_NOM[month.monthValue - 1]} ${month.year}", body(16f, FontWeight.Medium), modifier = Modifier.weight(1f))
+        val canBack = month > today.withDayOfMonth(1)
+        IconBtn("chevL", { if (canBack) month = month.minusMonths(1) }, size = 40.dp, tint = if (canBack) Sg.c.muted else Sg.c.muted.copy(alpha = .35f))
+        IconBtn("chevR", { month = month.plusMonths(1) }, size = 40.dp, tint = Sg.c.muted)
     }
-    ov.openSheet {
-        SheetTitle("Отправить позже")
-        opts.forEach { (t, hm, at) ->
-            Row(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).clickable { ov.closeSheet(); repo.schedule(convId, text, at, "${t.lowercase()} в $hm", replyTo); after() }
-                .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Ic("clock", Sg.c.fg, size = 16.dp); Spacer(Modifier.width(12.dp)); T(t, body(15f), modifier = Modifier.weight(1f)); T(hm, body(13f), Sg.c.muted)
+    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс").forEach { T(it, body(13f, FontWeight.Medium), Sg.c.muted, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f)) }
+    }
+    val offset = month.dayOfWeek.value - 1
+    val len = month.lengthOfMonth()
+    val rows = (offset + len + 6) / 7
+    androidx.compose.animation.AnimatedContent(month, label = "month") { mo ->
+        Column {
+            for (r in 0 until rows) Row(Modifier.fillMaxWidth()) {
+                for (c in 0..6) {
+                    val n = r * 7 + c - (mo.dayOfWeek.value - 1) + 1
+                    Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
+                        if (n in 1..mo.lengthOfMonth()) {
+                            val d = mo.withDayOfMonth(n)
+                            val past = d < today; val sel = d == day; val isToday = d == today
+                            Box(Modifier.size(40.dp).clip(CircleShape).background(if (sel) Sg.c.primary else Color.Transparent)
+                                .let { if (isToday && !sel) it.border(1.dp, Sg.c.primary, CircleShape) else it }
+                                .clickable(enabled = !past) { day = d }, contentAlignment = Alignment.Center) {
+                                T(n.toString(), body(14f, if (sel) FontWeight.Medium else FontWeight.Normal),
+                                    when { sel -> Sg.c.onPrimary; past -> Sg.c.fg.copy(alpha = .35f); isToday -> Sg.c.primary; else -> Sg.c.fg })
+                            }
+                        }
+                    }
+                }
             }
         }
-        Row(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).clickable {
-            ov.closeSheet()
-            val z = Clock.local(Clock.now())
-            DatePickerDialog(ctx, { _, y, mo, d ->
-                TimePickerDialog(ctx, { _, h, mi ->
-                    val at = Clock.at(LocalDate.of(y, mo + 1, d), h, mi)
-                    if (at <= Clock.now()) repo.toast("Это время уже прошло") else { repo.schedule(convId, text, at, "${d} ${Fmt.dayMonth(at).substringAfter(' ')} в ${"%02d:%02d".format(h, mi)}", replyTo); after() }
-                }, 10, 0, true).show()
-            }, z.year, z.monthValue - 1, z.dayOfMonth).apply { datePicker.minDate = Clock.now() }.show()
-        }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ic("cal", Sg.c.fg, size = 16.dp); Spacer(Modifier.width(12.dp)); T("Выбрать дату и время", body(15f))
+    }
+    androidx.compose.material3.HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(top = 8.dp))
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        T("Время", body(14f, FontWeight.Medium), Sg.c.muted, modifier = Modifier.weight(1f))
+        TimeBox(hh, 23) { hh = it }
+        T(":", body(30f), modifier = Modifier.padding(horizontal = 6.dp))
+        TimeBox(mm, 59) { mm = it }
+    }
+    val h = hh.toIntOrNull()?.coerceIn(0, 23) ?: 0; val m = mm.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    val at = Clock.at(day, h, m)
+    val ok = at > Clock.now()
+    ru.sguardo.app.ui.Btn(if (ok) "Отправить: ${laterLabel(at)}" else "Это время уже прошло", wide = true, enabled = ok) {
+        ov.closeSheet(); repo.schedule(convId, text, at, laterLabel(at), replyTo); after()
+    }
+}
+
+/** Поле часов или минут (M3 time input): 72×56dp, угол 8dp, цифры 30; в фокусе secondaryContainer и обводка 2dp primary. */
+@Composable
+private fun TimeBox(v: String, max: Int, onChange: (String) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(Modifier.size(72.dp, 56.dp).clip(RoundedCornerShape(8.dp)).background(if (focused) Sg.c.sc else Sg.c.cHigh)
+        .let { if (focused) it.border(2.dp, Sg.c.primary, RoundedCornerShape(8.dp)) else it }, contentAlignment = Alignment.Center) {
+        BasicTextField(v, { s -> val d = s.filter { it.isDigit() }.takeLast(2); if ((d.toIntOrNull() ?: 0) <= max) onChange(d) },
+            singleLine = true, textStyle = body(30f).copy(color = if (focused) Sg.c.onSc else Sg.c.fg, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Sg.c.primary),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { f -> focused = f.isFocused; if (!f.isFocused && v.length == 1) onChange("0$v") })
+    }
+}
+
+/** Отложенное сообщение в ленте: полупрозрачный исходящий пузырь с часами и «отправим …»; нажатие — отменить или отправить сейчас. */
+@Composable
+fun ScheduledBubble(s: ru.sguardo.app.data.ScheduledMessage, convId: String) {
+    val repo = LocalRepo.current; val ov = LocalOv.current
+    val at = parseIso(s.sendAt)
+    val failed = s.status == "failed"
+    val fg = chatOutFg()
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 6.dp), horizontalArrangement = Arrangement.End) {
+        Column(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)).background(chatOut().copy(alpha = .55f))
+            .border(1.dp, fg.copy(alpha = .18f), RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
+            .clickable {
+                ov.confirm(DialogSpec("Отложенное сообщение", if (failed) "Не отправилось: ${s.error ?: "ошибка сети"}." else "Отправим ${laterLabel(at)}.", icon = "clock",
+                    buttons = listOf(DialogBtn("Отменить", danger = true) { repo.cancelScheduled(convId, s.id) },
+                        DialogBtn("Отправить сейчас") { repo.cancelScheduled(convId, s.id); repo.send(convId, s.text) })))
+            }.padding(start = 12.dp, end = 10.dp, top = 7.dp, bottom = 6.dp)) {
+            T(s.text.ifBlank { "Вложение" }, body(15f * LocalChatStyle.current.text).copy(lineHeight = (20.4f * LocalChatStyle.current.text).sp), fg.copy(alpha = .85f))
+            Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ic(if (failed) "alert" else "clock", if (failed) Sg.c.danger else fg.copy(alpha = .7f), size = 13.dp)
+                Spacer(Modifier.width(4.dp))
+                T(if (failed) "не отправлено" else "отправим ${laterLabel(at)}", body(11.5f), if (failed) Sg.c.danger else fg.copy(alpha = .7f))
+            }
         }
     }
 }

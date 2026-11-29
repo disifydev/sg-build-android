@@ -621,8 +621,8 @@ fun ChatPreview(convId: String, close: () -> Unit) {
 @Composable
 fun PvItem(text: String, icon: String, danger: Boolean = false, onClick: () -> Unit) {
     val col = if (danger) Sg.c.danger else Sg.c.fg
-    Row(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ic(icon, col, size = 16.dp); Spacer(Modifier.width(14.dp)); T(text, body(15f), col, maxLines = 1)
+    Row(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ic(icon, if (danger) Sg.c.danger else Sg.c.muted, size = 24.dp); Spacer(Modifier.width(12.dp)); T(text, body(16f), col, maxLines = 1, modifier = Modifier.padding(end = 12.dp))
     }
 }
 

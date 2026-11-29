@@ -65,6 +65,8 @@ import kotlin.math.sin
 private data class Wall(val key: String, val name: String, val light: List<Long>, val dark: List<Long>, val pattern: Boolean)
 
 private val WALLS = listOf(
+    // по умолчанию, как в макете: мягкий градиент от мятного к персиковому, без узора
+    Wall("dawn", "Рассвет", listOf(0xFFDCE8E0, 0xFFF0D5C8), listOf(0xFF1C1E1F, 0xFF29221F), false),
     Wall("school", "Тетрадь", listOf(0, 0), listOf(0, 0), true),          // цвета из темы
     Wall("plain", "Без узора", listOf(0, 0), listOf(0, 0), false),
     Wall("mint", "Мята", listOf(0xFFD9F0E6, 0xFFEAF4DF), listOf(0xFF10241F, 0xFF16261C), true),

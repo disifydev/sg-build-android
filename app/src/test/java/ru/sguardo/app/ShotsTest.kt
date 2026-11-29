@@ -157,6 +157,7 @@ class ShotsTest(private val theme: String) {
     @Test fun s33_empty() { repo.state.value = repo.state.value.copy(deals = emptyList()); ui.tab = "pays"; shot("33_state_empty") { Tab { PaysScreen() } } }
     @Test fun s34_offline() { repo.online.value = false; ui.tab = "home"; shot("34_state_offline") { Tab { HomeScreen() } } }
     @Test fun s35_chat_maria() = shot("35_chat_maria") { ChatScreen("maria") }
+    @Test fun s35b_chat_scheduled() { repo.schedule("maria", "Пришлю ссылку на оплату завтра утром", ru.sguardo.app.data.Clock.at(Fixture.TODAY.plusDays(1), 10, 0), "завтра в 10:00"); shot("35b_chat_scheduled") { ChatScreen("maria") } }
     @Test fun s36_chat_voice() = shot("36_chat_whatsapp_voice") { ChatScreen("irina", initialReply = "m19") }
     @Test fun s37_msg_context() {
         shot("37_message_menu_pre", advance = 800) { ChatScreen("maria") }

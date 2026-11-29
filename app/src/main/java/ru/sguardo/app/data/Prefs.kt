@@ -24,7 +24,7 @@ class Prefs(context: Context, private val memory: Boolean = false) {
 
     val theme = MutableStateFlow(sp.getString("theme", "system") ?: "system")
     /** обои чата: school, plain, mint, lilac, peach, sky, night или custom (своё фото) */
-    val chatWall = MutableStateFlow(sp.getString("chatWall", "school") ?: "school")
+    val chatWall = MutableStateFlow(sp.getString("chatWall", "dawn") ?: "dawn")
     val chatWallVer = MutableStateFlow(0)
     val chatTheme = MutableStateFlow(sp.getString("chatTheme", "classic") ?: "classic")
     val bubbleRadius = MutableStateFlow(sp.getInt("bubbleRadius", 18))

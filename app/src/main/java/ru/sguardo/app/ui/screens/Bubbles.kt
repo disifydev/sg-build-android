@@ -167,7 +167,7 @@ fun Modifier.bubbleBg(bg: Color, out: Boolean, shape: RoundedCornerShape, tail: 
 @Composable
 fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (String) -> Unit = {}, top: Boolean = false, bottom: Boolean = false) {
     val out = m.isOut
-    val bg = if (out) chatOut() else Sg.c.cHigh
+    val bg = if (out) chatOut() else chatIn()
     val fg = if (out) chatOutFg() else Sg.c.fg
     val shape = bubbleShape(out, top, bottom, LocalChatStyle.current.radius)
     val tail = !bottom

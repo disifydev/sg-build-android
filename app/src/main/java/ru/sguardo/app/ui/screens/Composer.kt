@@ -90,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
@@ -241,46 +242,49 @@ fun Composer(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val st = repo.state.value
-    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 10.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // поле как в макете Android: «Шаблоны» слева, скрепка (и часы при тексте) справа, круглая кнопка 48dp рядом
+    val fieldBg = if (Sg.c.dark) Sg.c.cHigh else Color(0xFFFCFAF6)
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AnimatedVisibility(showTpl, enter = fadeIn(tween(250)) + slideInVertically(tween(250)) { it / 2 }, exit = fadeOut(tween(180))) {
             Box(Modifier.padding(horizontal = 2.dp)) {
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (st.templates.isEmpty()) item {
-                        Box(Modifier.height(34.dp).clip(RoundedCornerShape(10.dp)).background(Sg.c.cHigh).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                            T("Шаблонов пока нет: их добавляют в кабинете на сайте", body(13.5f), Sg.c.muted, maxLines = 1)
+                        Box(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(fieldBg).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                            T("Шаблонов пока нет: их добавляют в кабинете на сайте", body(14f), Sg.c.muted, maxLines = 1)
                         }
                     }
                     items(st.templates.size) { i ->
                         val t = st.templates[i]
-                        Box(Modifier.height(34.dp).clip(RoundedCornerShape(10.dp)).background(Sg.c.cHigh).drawBehind {}.clickable { text.value = t.text; onTplToggle() }
-                            .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { T(t.text, body(13.5f, FontWeight.Medium), maxLines = 1) }
+                        Box(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(fieldBg).clickable { text.value = t.text; onTplToggle() }
+                            .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T(t.title.ifBlank { t.text }, body(14f, FontWeight.Medium), maxLines = 1) }
                     }
                 }
             }
         }
         Box {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(if (bar != null) 22.dp else 28.dp)).background(Sg.c.cHigh).animateContentSize(spring(dampingRatio = .85f, stiffness = 500f))) {
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(fieldBg).animateContentSize(spring(dampingRatio = .85f, stiffness = 500f))) {
                     // ответ или правка — внутри поля, как в Telegram
                     Column {
                     if (bar != null) Box(Modifier.padding(start = 6.dp, end = 4.dp, top = 6.dp)) { bar() }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SmallBtn("clip", onAttach)
-                        Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                            if (text.value.isEmpty()) T("Сообщение", body(15.5f), Sg.c.faint)
-                            BasicTextField(text.value, { text.value = it; repo.saveDraft(convId, it) }, textStyle = body(15.5f).copy(color = Sg.c.fg), maxLines = 6,
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.Bottom) {
+                        SmallBtn("quickr", onTplToggle, tint = if (showTpl) Sg.c.primary else Sg.c.muted)
+                        Box(Modifier.weight(1f).padding(start = 4.dp, top = 13.dp, bottom = 13.dp)) {
+                            if (text.value.isEmpty()) T("Сообщение", body(16f), Sg.c.muted.copy(alpha = .8f))
+                            BasicTextField(text.value, { text.value = it; repo.saveDraft(convId, it) }, textStyle = body(16f).copy(color = Sg.c.fg, lineHeight = 22.sp), maxLines = 6,
                                 cursorBrush = SolidColor(Sg.c.primary), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
                         }
-                        SmallBtn("bolt", onTplToggle, tint = if (showTpl) Sg.c.primary else Sg.c.muted)
-                        SmallBtn("clock", onLater)
+                        AnimatedVisibility(has && !editing, enter = fadeIn(tween(160)) + androidx.compose.animation.expandHorizontally(tween(160)), exit = fadeOut(tween(120)) + androidx.compose.animation.shrinkHorizontally(tween(120))) {
+                            SmallBtn("clock", onLater)
+                        }
+                        SmallBtn("clip", onAttach)
                     }
                     }
                     rec.value?.let { r -> if (!r.circle) RecUi(r) { onRecDone(r, false) } }
                 }
-                // кнопка отправки / микрофона: форма 18 → 26 при тексте
-                val radius by animateDpAsState(if (has) 26.dp else 18.dp, label = "r")
+                // круглая кнопка: микрофон / кружок / отправить (место под неё всегда есть, поле не наезжает)
                 val recNow = rec.value
-                Box(Modifier.size(52.dp).graphicsLayer { alpha = if (recNow != null) 0f else 1f }.clip(RoundedCornerShape(radius)).background(Sg.c.primary)
+                Box(Modifier.size(48.dp).graphicsLayer { alpha = if (recNow != null) 0f else 1f }.clip(CircleShape).background(Sg.c.primary)
                     .pointerInput(has, circleMode) {
                         if (has) {
                             awaitEachGesture { awaitFirstDown(); val up = waitForUpOrCancellation(); if (up != null) onSend() }
@@ -317,7 +321,7 @@ fun Composer(
                     }, contentAlignment = Alignment.Center) {
                     AnimatedContent(if (has) (if (editing) "check" else "send") else if (circleMode) "vcirc" else "mic", transitionSpec = {
                         (scaleIn(spring(dampingRatio = .55f, stiffness = 500f)) + fadeIn()) togetherWith (scaleOut(tween(150)) + fadeOut(tween(150)))
-                    }, label = "send") { k -> Ic(k, Sg.c.onPrimary) }
+                    }, label = "send") { k -> Ic(k, Sg.c.onPrimary, size = 24.dp) }
                 }
             }
             rec.value?.let { r -> if (!r.circle) BigMic(r, Modifier.align(Alignment.BottomEnd)) { onRecDone(r, true) } }
@@ -327,7 +331,7 @@ fun Composer(
 
 @Composable
 private fun SmallBtn(icon: String, onClick: () -> Unit, tint: Color = Sg.c.muted) {
-    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Ic(icon, tint, size = 16.dp) }
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Ic(icon, tint, size = 22.dp) }
 }
 
 /** Полоса записи поверх поля: мигающая точка, время, «Влево — отмена» или «Отмена» на замке. */
@@ -341,7 +345,7 @@ private fun RecUi(r: RecState, onCancel: () -> Unit) {
     val a by inf.animateFloat(1f, .2f, infiniteRepeatable(tween(500), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
     val sh by inf.animateFloat(0f, -5f, infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "sh")
     val t = r.elapsed(now) / 1000f
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(Sg.c.cHigh).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(if (Sg.c.dark) Sg.c.cHigh else Color(0xFFFCFAF6)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (r.cancelled) Ic("trash", Color(0xFFD93A33), size = 16.dp)
         else Box(Modifier.size(10.dp).graphicsLayer { alpha = if (r.paused) 1f else a }.background(if (r.paused) Sg.c.muted else Color(0xFFE5484D), CircleShape))
         Spacer(Modifier.width(10.dp))
