@@ -13,12 +13,12 @@ if (file("google-services.json").exists()) {
 
 android {
     namespace = "ru.sguardo.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ru.sguardo.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // versionCode — номер прогона GitHub Actions, чтобы каждая сборка для Play была новее предыдущей
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0"

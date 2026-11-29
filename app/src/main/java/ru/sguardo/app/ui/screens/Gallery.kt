@@ -176,12 +176,17 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
             }
         }
         if (!allowed) item(key = "ask", span = { GridItemSpan(2) }) {
-            Box(Modifier.aspectRatio(2f).background(Sg.c.cHigh).clickable { perms.gallery { ok -> allowed = ok || perms.hasGallery(); if (!allowed) repo.toast("Без доступа можно выбрать фото кнопкой «Галерея» ниже") } }
+            // с Android 13 доступа ко всем фото нет (правила Google Play): открываем системный выбор фото
+            val picker = android.os.Build.VERSION.SDK_INT >= 33
+            Box(Modifier.aspectRatio(2f).background(Sg.c.cHigh).clickable {
+                if (picker) pickFromPhone(false)
+                else perms.gallery { ok -> allowed = ok || perms.hasGallery(); if (!allowed) repo.toast("Без доступа можно выбрать фото кнопкой «Галерея» ниже") }
+            }
                 .padding(12.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Ic("image", Sg.c.primary, size = 24.dp); Spacer(Modifier.height(6.dp))
-                    T("Показать последние фото", body(13.5f, FontWeight.SemiBold), Sg.c.primary)
-                    T("нужен доступ к фото", body(12f), Sg.c.muted)
+                    T(if (picker) "Выбрать фото и видео" else "Показать последние фото", body(13.5f, FontWeight.SemiBold), Sg.c.primary)
+                    T(if (picker) "из галереи телефона" else "нужен доступ к фото", body(12f), Sg.c.muted)
                 }
             }
         }

@@ -106,18 +106,12 @@ class MainActivity : ComponentActivity(), Permissions {
     override fun hasCamera() = granted(Manifest.permission.CAMERA)
     override fun pickImage(done: (Uri?) -> Unit) { pickDone = done; imageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     override fun pickFile(done: (Uri?) -> Unit) { pickDone = done; fileLauncher.launch(arrayOf("*/*")) }
-    private val galleryPerms: Array<String> get() = when {
-        Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-    }
-    override fun hasGallery() = when {
-        Build.VERSION.SDK_INT >= 34 -> granted(Manifest.permission.READ_MEDIA_IMAGES) || granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-        Build.VERSION.SDK_INT >= 33 -> granted(Manifest.permission.READ_MEDIA_IMAGES)
-        else -> granted(Manifest.permission.READ_EXTERNAL_STORAGE)
-    }
+    // READ_MEDIA_* убраны из манифеста (правила Google Play): с Android 13 только системный выбор фото
+    private val galleryPerms: Array<String> get() = arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    override fun hasGallery() = Build.VERSION.SDK_INT < 33 && granted(Manifest.permission.READ_EXTERNAL_STORAGE)
     override fun gallery(done: (Boolean) -> Unit) {
         if (hasGallery()) { done(true); return }
+        if (Build.VERSION.SDK_INT >= 33) { done(false); return }
         if (galleryPerms.any { askedSp.getBoolean(it, false) && !shouldShowRequestPermissionRationale(it) } && !hasGallery()) { openSettings(); done(false); return }
         val need = galleryPerms
         askedSp.edit().apply { need.forEach { putBoolean(it, true) } }.apply()
