@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -151,6 +152,11 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
     val cam = remember { CircleCam() }
     val voice = remember { VoiceRecorder(ctx.applicationContext) }
     val bounds = remember { mutableStateMapOf<String, Float>() }
+    val heights = remember { mutableStateMapOf<String, Float>() }
+    var flash by remember(id) { mutableStateOf<String?>(null) }
+    var chatToast by remember(id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(flash) { if (flash != null) { kotlinx.coroutines.delay(1900); flash = null } }
+    LaunchedEffect(chatToast) { if (chatToast != null) { kotlinx.coroutines.delay(2200); chatToast = null } }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val backX = remember { Animatable(0f) }
@@ -210,7 +216,7 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
     val doSend: () -> Unit = {
         val v = text.value.trim()
         if (v.isNotEmpty()) {
-            if (edit != null) { repo.editMessage(id, edit!!, v); edit = null }
+            if (edit != null) { repo.editMessage(id, edit!!, v); flash = edit; edit = null }
             else { repo.send(id, v, reply); reply = null }
             text.value = ""; repo.saveDraft(id, ""); tpl = false
         }
@@ -240,50 +246,6 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
         Column(Modifier.fillMaxSize().graphicsLayer { translationX = k * 22 * density.density; scaleX = 1 - .1f * k; scaleY = 1 - .1f * k }
             .clip(RoundedCornerShape((k * 30).dp)).background(Sg.c.surface).imePadding()
             .then(if ((hidden != null || rec.value?.circle == true) && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(if (rec.value?.circle == true) 22.dp else 14.dp) else Modifier)) {
-            // шапка
-            Row(Modifier.fillMaxWidth().background(if (sel != null) Sg.c.sc else Sg.c.surface).windowInsetsPadding(WindowInsets.statusBars).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (sel != null) {
-                    IconBtn("x", { sel = null }, tint = Sg.c.onSc)
-                    T(sel!!.size.toString(), ru.sguardo.app.ui.theme.titleL(), Sg.c.onSc, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                    IconBtn("fwd", { if (sel!!.isEmpty()) repo.toast("Выберите сообщения") else openForward(ov, repo, id, sel!!.toList()) { sel = null } })
-                    IconBtn("trash", { if (sel!!.isEmpty()) repo.toast("Выберите сообщения") else askDeleteMsgs(ov, repo, id, sel!!.toList(), msgs) { sel = null } })
-                } else {
-                    IconBtn("arrowL", { nav.back() })
-                    Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(12.dp)).clickable { nav.go("profile/$id") }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val bookName = repo.bookName(contact)
-                        Avatar(if (bookName == null && contact?.phone != null && contact.name == contact.phone) contact.phone else repo.nameOf(contact), 40.dp, conv.network, ring = Sg.c.surface)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            T(repo.nameOf(contact), body(16f, FontWeight.Medium), maxLines = 1)
-                            val tp = typingAll[id]; val pr = presence[id]
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                when {
-                                    tp != null -> T(if (tp.first == "recording") "записывает…" else "печатает…", body(13f), Sg.c.primary, maxLines = 1)
-                                    pr?.online == true -> T("в сети", body(13f), Sg.c.primary, maxLines = 1)
-                                    bookName != null -> { Ic("book", Sg.c.muted, size = 13.dp); Spacer(Modifier.width(4.dp)); T("в контактах · ${contact?.phone ?: contact?.handle ?: ""}", body(13f), Sg.c.muted, maxLines = 1) }
-                                    else -> T(Nets.name(conv.network) + (pr?.lastSeen?.let { " · " + Fmt.lastSeen(parseIso(it)) } ?: ((contact?.handle ?: contact?.phone)?.let { " · $it" } ?: "")),
-                                        body(13f), Sg.c.muted, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                    ChatMenu(conv, inChat = true, onSelect = { sel = emptySet() })
-                }
-            }
-            // закреплённое сообщение
-            val ovC = Sg.c.ov; val tealC = Sg.c.teal
-            val pinned = conv.pins.firstNotNullOfOrNull { pid -> msgs.firstOrNull { it.id == pid } }
-            if (pinned != null && sel == null) Row(Modifier.fillMaxWidth().height(50.dp).background(Sg.c.cLow).drawBehind {
-                drawRect(ovC, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()), size = Size(size.width, 1.dp.toPx()))
-            }.clickable {
-                val idx = rows.indexOfFirst { it is Row2.Msg && it.m.id == pinned.id }; if (idx >= 0) scope.launch { list.animateScrollToItem(idx) }
-            }.padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).drawBehind { drawRect(tealC, size = Size(3.dp.toPx(), size.height)) }.padding(start = 11.dp)) {
-                    T("Закреплённое сообщение", body(12f, FontWeight.SemiBold), Sg.c.teal)
-                    T(pinned.snippet, body(13.5f), maxLines = 1)
-                }
-                IconBtn("x", { repo.pinMessage(id, pinned.id, false) }, size = 36.dp, iconSize = 16.dp)
-            }
             val sch = scheduledAll[id].orEmpty()
             // обои под лентой и полем ввода, как в Telegram (поле «плавает» на обоях, без тёмной плашки)
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -293,7 +255,9 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
             Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
                 detectHorizontalDragGestures(onDragEnd = onBackEnd, onDragCancel = onBackEnd) { ch, dx -> if (dx > 0 || backX.value > 0) { ch.consume(); onBackDrag(dx) } }
             }) {
-                LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+                val pinnedNow = conv.pins.firstNotNullOfOrNull { pid -> msgs.firstOrNull { it.id == pid } }
+                val topPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + (if (pinnedNow != null && sel == null) 108.dp else 64.dp)
+                LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = topPad, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (typingAll[id] != null) item(key = "typing") { Row(Modifier.fillMaxWidth()) { TypingBubble() } }
                     // отложенные сообщения — внизу ленты, полупрозрачными пузырями
@@ -304,19 +268,21 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                                 T(r.label, body(12.5f, FontWeight.Medium), if (Sg.c.dark) Sg.c.fg else Color.White,
                                     modifier = Modifier.background(if (Sg.c.dark) Color.White.copy(alpha = .1f) else Color(0xFF6E6457).copy(alpha = .45f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
                             }
-                            is Row2.Msg -> MsgRow(r.m, r.prev, r.next, conv, sel, hidden == r.m.id, fresh = r.m.id !in seenIds && kotlin.math.abs(Clock.now() - r.m.time) < 60_000,
+                            is Row2.Msg -> MsgRow(r.m, r.prev, r.next, conv, sel, hidden == r.m.id, fresh = r.m.id !in seenIds && kotlin.math.abs(Clock.now() - r.m.time) < 60_000, flash = flash == r.m.id,
                                 onTap = { if (sel != null) sel = sel!!.let { s -> if (r.m.id in s) s - r.m.id else s + r.m.id } },
                                 onLong = {
                                     if (sel == null) {
                                         hidden = r.m.id
-                                        ov.layer = { MsgContext(r.m, conv, bounds[r.m.id] ?: 300f, close = { ov.layer = null; hidden = null },
-                                            onReply = { reply = r.m.id; edit = null }, onEdit = { edit = r.m.id; reply = null; text.value = r.m.text }, onSelect = { sel = setOf(r.m.id) }, msgs = msgs) }
+                                        ov.layer = { MsgContext(r.m, conv, bounds[r.m.id] ?: 300f, heights[r.m.id] ?: 0f, close = { ov.layer = null; hidden = null },
+                                            onReply = { reply = r.m.id; edit = null }, onEdit = { edit = r.m.id; reply = null; text.value = r.m.text }, onSelect = { sel = setOf(r.m.id) }, msgs = msgs,
+                                            onToast = { t -> chatToast = t },
+                                            onReacted = { if (msgs.lastOrNull()?.id == r.m.id && list.firstVisibleItemIndex <= 2) scope.launch { kotlinx.coroutines.delay(120); list.animateScrollToItem(0) } }) }
                                     }
                                 },
                                 onReply = { reply = r.m.id; edit = null },
                                 onBackDrag = onBackDrag, onBackEnd = onBackEnd,
-                                onQuote = { qid -> val idx = rows.indexOfFirst { it is Row2.Msg && it.m.id == qid }; if (idx >= 0) scope.launch { list.animateScrollToItem(idx) } else repo.toast("Сообщение удалено") },
-                                onBounds = { y -> bounds[r.m.id] = y })
+                                onQuote = { qid -> val idx = rows.indexOfFirst { it is Row2.Msg && it.m.id == qid }; if (idx >= 0) scope.launch { list.animateScrollToItem(idx, -200); flash = qid } else repo.toast("Сообщение удалено") },
+                                onBounds = { y, h -> bounds[r.m.id] = y; heights[r.m.id] = h })
                         }
                     }
                     if (!online) item { Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -339,6 +305,31 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                     onLater = { if (text.value.isBlank()) repo.toast("Сначала напишите сообщение") else openLater(ov, repo, ctx, id, text.value.trim(), reply) { text.value = ""; repo.saveDraft(id, ""); reply = null } },
                     rec = rec, onRecDone = finishRec, editing = isEdit)
             }
+            if (sel != null) SelectionBarV1(sel!!.size, canDelete = true,
+                onForward = { openForwardV1(ov, repo, id, sel!!.toList()) { t -> chatToast = t; sel = null } },
+                onDelete = { askDeleteMsgs(ov, repo, id, sel!!.toList(), msgs) { sel = null } })
+            }
+            // плавающая шапка v1: три капсулы над лентой, под ними закреп и тост
+            Column(Modifier.fillMaxWidth()) {
+                Box {
+                    ChatScrimV1(true, WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 70.dp)
+                    val tp = typingAll[id]; val pr = presence[id]
+                    val bookName = repo.bookName(contact)
+                    val status = when {
+                        tp != null -> if (tp.first == "recording") "записывает…" else "печатает…"
+                        pr?.online == true -> "в сети"
+                        bookName != null -> "в контактах"
+                        else -> Nets.name(conv.network) + (pr?.lastSeen?.let { " · " + Fmt.lastSeen(parseIso(it)) } ?: "")
+                    }
+                    ChatHeaderV1(repo.nameOf(contact), status, tp != null || pr?.online == true, conv.network, sel?.size,
+                        onBack = { if (sel != null) sel = null else nav.back() }, onTitle = { nav.go("profile/$id") }, onAvatar = { nav.go("profile/$id") },
+                        menu = { if (sel == null) ChatMenu(conv, inChat = true, onSelect = { sel = emptySet() }) })
+                }
+                val pinned = conv.pins.firstNotNullOfOrNull { pid -> msgs.firstOrNull { it.id == pid } }
+                if (pinned != null && sel == null) PinCapsuleV1(pinned.snippet,
+                    onOpen = { val idx = rows.indexOfFirst { it is Row2.Msg && it.m.id == pinned.id }; if (idx >= 0) scope.launch { list.animateScrollToItem(idx, -200); flash = pinned.id } },
+                    onClose = { repo.pinMessage(id, pinned.id, false) })
+                ChatToastV1(chatToast)
             }
             }
         }
@@ -366,8 +357,8 @@ fun CBar(kind: String, title: String, text: String, onClose: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MsgRow(m: Message, prev: Message?, next: Message?, conv: Conversation, sel: Set<String>?, hidden: Boolean, fresh: Boolean, onTap: () -> Unit, onLong: () -> Unit, onReply: () -> Unit,
-                   onBackDrag: (Float) -> Unit, onBackEnd: () -> Unit, onQuote: (String) -> Unit, onBounds: (Float) -> Unit) {
+private fun MsgRow(m: Message, prev: Message?, next: Message?, conv: Conversation, sel: Set<String>?, hidden: Boolean, fresh: Boolean, flash: Boolean = false, onTap: () -> Unit, onLong: () -> Unit, onReply: () -> Unit,
+                   onBackDrag: (Float) -> Unit, onBackEnd: () -> Unit, onQuote: (String) -> Unit, onBounds: (Float, Float) -> Unit) {
     // новое сообщение «прилетает» снизу, как в Telegram (своё — от поля ввода справа, входящее — слева)
     val anim = LocalChatStyle.current.anim
     val enter = remember { Animatable(if (anim && fresh && Arrived.claim(m)) 0f else 1f) }
@@ -377,7 +368,7 @@ private fun MsgRow(m: Message, prev: Message?, next: Message?, conv: Conversatio
     val density = LocalDensity.current
     var mode by remember { mutableStateOf<String?>(null) }
     val picked = sel != null && m.id in sel
-    Box(Modifier.fillMaxWidth().onGloballyPositioned { onBounds(it.positionInRoot().y) }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { onBounds(it.positionInRoot().y, it.size.height.toFloat()) }
         .pointerInput(m.id, sel == null) {
             if (sel != null) return@pointerInput
             var total = 0f
@@ -402,10 +393,7 @@ private fun MsgRow(m: Message, prev: Message?, next: Message?, conv: Conversatio
         }
         .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onTap, onLongClick = onLong)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (sel != null) {
-                Box(Modifier.padding(end = 10.dp).size(24.dp).clip(CircleShape).background(if (picked) Sg.c.teal else Color.Transparent)
-                    .border(1.6.dp, if (picked) Sg.c.teal else Sg.c.faint, CircleShape), contentAlignment = Alignment.Center) { if (picked) Ic("check", Sg.c.onTeal, size = 13.dp) }
-            }
+            if (sel != null) SelectCheckV1(picked)
             Box(Modifier.weight(1f).offset { IntOffset(x.value.roundToInt(), 0) }.graphicsLayer {
                 val e = enter.value
                 if (e < 1f) {
@@ -413,7 +401,7 @@ private fun MsgRow(m: Message, prev: Message?, next: Message?, conv: Conversatio
                     scaleX = .86f + .14f * e; scaleY = .86f + .14f * e
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.isOut) 1f else 0f, 1f)
                 }
-            }) { DustBox(Dust.ids[m.id] == true) { Bubble(m, conv, prev, hidden = hidden, next = next, onQuote = onQuote) } }
+            }) { DustBox(Dust.ids[m.id] == true) { Bubble(m, conv, prev, hidden = hidden, next = next, onQuote = onQuote, flash = flash) } }
         }
         val ro = (-x.value / (55 * density.density)).coerceIn(0f, 1f)
         if (ro > 0f) Box(Modifier.align(Alignment.CenterEnd).padding(end = 2.dp).size(32.dp).graphicsLayer { alpha = ro; scaleX = .4f + ro * .6f; scaleY = .4f + ro * .6f }
@@ -464,72 +452,38 @@ fun openInNetwork(ctx: Context, repo: Repo, conv: Conversation) {
     try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { repo.toast("Не нашли приложение") }
 }
 
-/** Долгое нажатие на сообщение: реакции, копия пузыря и меню действий. */
+/** Долгое нажатие на сообщение (v1, как в Telegram iOS 26): реакции с ⌄ и «облачком», поднятый пузырь, стеклянное меню. */
 @Composable
-private fun MsgContext(m: Message, conv: Conversation, topY: Float, close: () -> Unit, onReply: () -> Unit, onEdit: () -> Unit, onSelect: () -> Unit, msgs: List<Message>) {
+private fun MsgContext(m: Message, conv: Conversation, topY: Float, bubbleH: Float, close: () -> Unit, onReply: () -> Unit, onEdit: () -> Unit, onSelect: () -> Unit, msgs: List<Message>,
+                       onToast: (String) -> Unit, onReacted: () -> Unit) {
     val repo = LocalRepo.current; val ov = LocalOv.current
     val ctx = LocalContext.current
-    val density = LocalDensity.current
-    BackHandler(onBack = close)
     val reacts = repo.demo.value || conv.network == "telegram" || conv.network == "whatsapp"
-    val items = buildList<Triple<String, String, () -> Unit>> {
-        add(Triple("Ответить", "reply") { close(); onReply() })
-        if (m.kind == "text") add(Triple("Скопировать", "copy") {
-            close(); (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("text", m.text)); repo.toast("Текст скопирован")
-        }) else add(Triple(when (m.kind) { "photo" -> "Сохранить фото"; "circle", "video" -> "Сохранить видео"; "voice" -> "Сохранить аудио"; else -> "Сохранить файл" }, "save") {
-            close(); saveAttachment(ctx, repo, m)
+    val isPinned = m.id in conv.pins
+    val actions = buildList {
+        add(MenuActionV1("Ответить", "reply") { onReply() })
+        if (m.text.isNotBlank()) add(MenuActionV1("Скопировать", "copy") {
+            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("text", m.text)); onToast("Текст скопирован")
         })
-        if (m.isOut && m.kind == "text") add(Triple("Изменить", "edit") { close(); onEdit() })
-        val isPinned = m.id in conv.pins
-        add(Triple(if (isPinned) "Открепить" else "Закрепить", "pin") {
-            close()
-            // как в Telegram: в Telegram можно закрепить у обоих или только у себя
+        if (m.kind != "text") add(MenuActionV1(when (m.kind) { "photo" -> "Сохранить фото"; "circle", "video" -> "Сохранить видео"; "voice" -> "Сохранить аудио"; else -> "Сохранить файл" }, "save") {
+            saveAttachment(ctx, repo, m)
+        })
+        // «Изменить» — и для текста, и для подписи к фото, видео и альбому
+        if (m.isOut && !m.pending && (m.kind == "text" || m.text.isNotBlank()) && (repo.demo.value || conv.network == "telegram" || conv.network == "whatsapp")) add(MenuActionV1("Изменить", "edit") { onEdit() })
+        add(MenuActionV1(if (isPinned) "Открепить" else "Закрепить", "pin") {
             if (!isPinned && conv.network == "telegram") ov.confirm(DialogSpec("Закрепить сообщение?", "«У обоих»: закреп увидит и ${repo.nameOfConv(conv)} в Telegram.", buttons = listOf(
                 DialogBtn("Только у меня") { repo.pinMessage(conv.id, m.id, true, both = false) },
                 DialogBtn("У обоих") { repo.pinMessage(conv.id, m.id, true, both = true) })))
             else repo.pinMessage(conv.id, m.id, !isPinned)
         })
-        add(Triple("Переслать", "fwd") { close(); openForward(ov, repo, conv.id, listOf(m.id)) {} })
-        add(Triple("Удалить", "trash") { close(); askDeleteMsgs(ov, repo, conv.id, listOf(m.id), msgs) {} })
-        add(Triple("Выбрать", "selc") { close(); onSelect() })
+        add(MenuActionV1("Переслать", "fwd") { openForwardV1(ov, repo, conv.id, listOf(m.id)) { t -> onToast(t) } })
+        add(MenuActionV1("Удалить", "trash", danger = true) { askDeleteMsgs(ov, repo, conv.id, listOf(m.id), msgs) {} })
+        add(MenuActionV1("Выбрать", "selc", dividerBefore = true) { onSelect() })
     }
-    val screenH = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-    val menuH = with(density) { (items.size * 48 + 16 + (if (m.isOut) 38 else 0)).dp.toPx() }
-    val rxH = with(density) { 60.dp.toPx() }
-    val want = topY - rxH
-    val y = want.coerceAtMost(screenH - menuH - rxH - with(density) { 220.dp.toPx() }).coerceAtLeast(with(density) { 70.dp.toPx() })
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (android.os.Build.VERSION.SDK_INT >= 31) .38f else .55f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close)) {
-        Column(Modifier.fillMaxWidth().offset { IntOffset(0, y.roundToInt()) }.padding(horizontal = 12.dp),
-            horizontalAlignment = if (m.isOut) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (reacts) Row(Modifier.shadowCompat(3.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).background(Sg.c.c).padding(horizontal = 6.dp, vertical = 5.dp)) {
-                RX.forEachIndexed { i, e ->
-                    val s = remember { Animatable(0f) }
-                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(i * 28L); s.animateTo(1f, spring(dampingRatio = .45f, stiffness = 500f)) }
-                    val mine = m.reactions?.any { it.mine && it.emoji == e } == true
-                    Box(Modifier.size(41.dp).graphicsLayer { scaleX = s.value; scaleY = s.value }.clip(CircleShape).background(if (mine) Sg.c.teal.copy(alpha = .2f) else Color.Transparent)
-                        .clickable { close(); repo.react(conv.id, m.id, if (mine) null else e) }, contentAlignment = Alignment.Center) { T(e, body(24f)) }
-                }
-            }
-            val appear = remember { Animatable(.96f) }
-            LaunchedEffect(Unit) { appear.animateTo(1.04f, tween(240)); appear.animateTo(1f, tween(200)) }
-            Box(Modifier.graphicsLayer { scaleX = appear.value; scaleY = appear.value }) { BubbleBody(m, conv, compact = false) }
-            val ms = remember { Animatable(.5f) }
-            LaunchedEffect(Unit) { ms.animateTo(1f, spring(dampingRatio = .6f, stiffness = 400f)) }
-            Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).widthIn(min = 236.dp).graphicsLayer { scaleX = ms.value; scaleY = ms.value; alpha = ((ms.value - .5f) * 2).coerceIn(0f, 1f)
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.isOut) 1f else 0f, 0f) }
-                .shadowCompat(3.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Sg.c.c).padding(vertical = 8.dp)) {
-                if (m.isOut && !m.pending) Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Ic("checks", Sg.c.muted, size = 16.dp); Spacer(Modifier.width(8.dp))
-                    T("Отправлено ${if (Clock.local(m.time).toLocalDate() == Clock.today()) "сегодня" else Fmt.dayMonth(m.time)} в ${Fmt.hm(m.time)}", body(13f), Sg.c.muted)
-                }
-                items.forEach { (t, ic, fn) ->
-                    // «Выбрать» отдельно, под чертой, как в Telegram
-                    if (ic == "selc") androidx.compose.material3.HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
-                    PvItem(t, ic, danger = ic == "trash", onClick = fn)
-                }
-            }
-        }
-    }
+    val mine = m.reactions.orEmpty().filter { it.mine }.map { it.emoji }.toSet()
+    MsgMenuV1(m.isOut, topY, bubbleH, reacts, mine, actions,
+        onReact = { e -> close(); repo.react(conv.id, m.id, if (e in mine) null else e); onReacted() },
+        onClose = close) { BubbleBody(m, conv, compact = false) }
 }
 
 fun saveAttachment(ctx: Context, repo: Repo, m: Message) {

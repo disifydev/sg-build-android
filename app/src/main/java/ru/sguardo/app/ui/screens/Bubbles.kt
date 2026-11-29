@@ -121,7 +121,7 @@ fun DemoCam(back: Boolean, modifier: Modifier) {
  * compact — для предпросмотра (без интерактива).
  */
 @Composable
-fun Bubble(m: Message, c: Conversation, prev: Message?, compact: Boolean = false, hidden: Boolean = false, next: Message? = null, onQuote: (String) -> Unit = {}) {
+fun Bubble(m: Message, c: Conversation, prev: Message?, compact: Boolean = false, hidden: Boolean = false, next: Message? = null, onQuote: (String) -> Unit = {}, flash: Boolean = false) {
     val out = m.isOut
     val gap = prev != null && prev.isOut != m.isOut
     // группа как в Telegram: подряд от одного отправителя в пределах 5 минут — внутренние углы меньше, хвостик только у последнего
@@ -129,7 +129,7 @@ fun Bubble(m: Message, c: Conversation, prev: Message?, compact: Boolean = false
     val bottom = sameGroup(m, next)
     Row(Modifier.fillMaxWidth().padding(top = if (gap) 8.dp else 0.dp, start = if (out) 0.dp else 6.dp, end = if (out) 6.dp else 0.dp).graphicsLayer { alpha = if (hidden) 0f else 1f },
         horizontalArrangement = if (out) Arrangement.End else Arrangement.Start) {
-        BubbleBody(m, c, compact, onQuote, top = top, bottom = bottom || next == null && compact)
+        BubbleBody(m, c, compact, onQuote, top = top, bottom = bottom || next == null && compact, flash = flash)
     }
 }
 
@@ -138,7 +138,7 @@ fun sameGroup(a: Message?, b: Message?): Boolean =
 
 /** Форма пузыря: большие углы снаружи группы, маленькие внутри, у последнего — угол под хвостик. */
 fun bubbleShape(out: Boolean, top: Boolean, bottom: Boolean, big: androidx.compose.ui.unit.Dp = 18.dp): RoundedCornerShape {
-    val small = minOf(6.dp, big); val tail = minOf(4.dp, big)
+    val small = minOf(6.dp, big); val tail = minOf(16.dp, big)
     val sideTop = if (top) small else big
     val sideBottom = if (bottom) small else tail
     return if (out) RoundedCornerShape(big, sideTop, sideBottom, big) else RoundedCornerShape(sideTop, big, big, sideBottom)
@@ -149,43 +149,41 @@ fun Modifier.bubbleBg(bg: Color, out: Boolean, shape: RoundedCornerShape, tail: 
     val o = shape.createOutline(size, layoutDirection, this)
     drawOutline(o, bg)
     if (tail) {
+        // хвостик Telegram из эталона (SVG 12×18): выступает на 5 за край, снизу сбоку
         val w = size.width; val h = size.height; val d = density
+        val oy = h - 18 * d
+        fun px(x: Float) = if (out) w - 6.5f * d + x * d else 6.5f * d - x * d
+        fun py(y: Float) = oy + y * d
         val p = androidx.compose.ui.graphics.Path()
-        if (out) {
-            p.moveTo(w - 1 * d, h - 17 * d)
-            p.cubicTo(w - 1 * d, h - 6 * d, w + 2 * d, h - 1.5f * d, w + 7 * d, h)
-            p.lineTo(w - 12 * d, h); p.close()
-        } else {
-            p.moveTo(1 * d, h - 17 * d)
-            p.cubicTo(1 * d, h - 6 * d, -2 * d, h - 1.5f * d, -7 * d, h)
-            p.lineTo(12 * d, h); p.close()
-        }
+        p.moveTo(px(0f), py(0f)); p.lineTo(px(5.5f), py(0f)); p.lineTo(px(5.5f), py(6.5f))
+        p.cubicTo(px(5.5f), py(11.4f), px(7.2f), py(15.2f), px(11.5f), py(17.5f))
+        p.cubicTo(px(6.8f), py(17.8f), px(2.8f), py(16.5f), px(0f), py(14.5f))
+        p.close()
         drawPath(p, bg)
     }
 }
 
 @Composable
-fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (String) -> Unit = {}, top: Boolean = false, bottom: Boolean = false) {
+fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (String) -> Unit = {}, top: Boolean = false, bottom: Boolean = false, flash: Boolean = false) {
     val out = m.isOut
     val bg = if (out) chatOut() else chatIn()
-    val fg = if (out) chatOutFg() else Sg.c.fg
+    val fg = if (out) chatOutFg() else CP.bubInText
     val shape = bubbleShape(out, top, bottom, LocalChatStyle.current.radius)
+    val hl = Modifier.bubbleHighlight(flash, shape)
     val tail = !bottom
     val reaction = m.reactions?.firstOrNull()?.emoji
     when (m.kind) {
-        "circle" -> CircleMsg(m, compact)
-        "voice" -> Column(Modifier.widthIn(max = 300.dp).bubbleBg(bg, out, shape, tail).clip(shape).padding(start = 7.dp, end = 10.dp, top = 7.dp, bottom = 6.dp)) {
+        "circle" -> Box(Modifier.bubbleHighlight(flash, CircleShape)) { CircleMsg(m, compact) }
+        "voice" -> Column(hl.widthIn(max = 300.dp).bubbleBg(bg, out, shape, tail).clip(shape).padding(start = 7.dp, end = 10.dp, top = 7.dp, bottom = 6.dp)) {
             VoiceRow(m, out, fg) { Meta(m, fg) }
             if (reaction != null) ReactionChip(reaction, fg)
         }
-        "photo", "video" -> Column(Modifier.width(250.dp).bubbleBg(bg, out, shape, tail).clip(shape).padding(3.dp)) {
+        "photo", "video" -> Column(hl.width(263.dp).bubbleBg(bg, out, shape, tail && m.text.isNotBlank()).clip(shape).padding(3.dp)) {
             val repo = LocalRepo.current; val ov = LocalOv.current; val ctx = LocalContext.current
             val url = imageUrl(repo, m.att)
             val demoPic = url == null || m.att?.name?.startsWith("demo:") == true
-            val open = Modifier.clickable(enabled = !compact) {
-                if (m.kind == "video") openAttachment(ctx, repo, m.att)
-                else ov.layer = { PhotoViewer(if (demoPic) null else url, m.att?.name) { ov.layer = null } }
-            }
+            // фото и видео — во внутреннем просмотрщике со всеми медиа чата
+            val open = Modifier.clickable(enabled = !compact) { openChatMedia(ov, repo, c.id, m.id) }
             Box {
                 if (demoPic) DemoPhoto(m.att?.name, Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(15.dp)).then(open))
                 else AsyncImage(url, null, Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp).clip(RoundedCornerShape(15.dp)).background(Sg.c.hair).then(open), contentScale = ContentScale.Crop)
@@ -196,7 +194,7 @@ fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (
                 if (reaction != null) ReactionChip(reaction, fg)
             }
         }
-        else -> Column(Modifier.widthIn(max = 300.dp).bubbleBg(bg, out, shape, tail).clip(shape).padding(start = 11.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
+        else -> Column(hl.widthIn(max = 300.dp).bubbleBg(bg, out, shape, tail).clip(shape).padding(start = 11.dp, end = 11.dp, top = 7.5.dp, bottom = 6.5.dp)) {
             if (m.forwardedFrom != null) T("Переслано от ${m.forwardedFrom}", body(12f, FontWeight.SemiBold), fg.copy(alpha = .75f), modifier = Modifier.padding(bottom = 3.dp))
             m.replyTo?.let { r ->
                 val repo = LocalRepo.current
@@ -226,8 +224,8 @@ fun ReactionChip(e: String, fg: Color) {
 @Composable
 fun Meta(m: Message, fg: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.graphicsLayer { alpha = .65f }) {
-        if (m.edited) T("изм. ", body(11f).copy(fontStyle = FontStyle.Normal), fg)
-        T(Fmt.hm(m.time), body(11f), fg)
+        if (m.edited) T("изм. ", chatFont(11f), fg)
+        T(Fmt.hm(m.time), chatFont(11f), fg)
         if (m.isOut) { Spacer(Modifier.width(3.dp)); Ic(if (m.pending) "clock" else "checks", fg, size = 13.dp) }
     }
 }
@@ -237,7 +235,7 @@ fun Meta(m: Message, fg: Color) {
 fun TextWithMeta(text: String, fg: Color, m: Message) {
     var tl: TextLayoutResult? = null
     Layout(content = {
-        androidx.compose.material3.Text(text, style = body(15f * LocalChatStyle.current.text).copy(lineHeight = (20.4f * LocalChatStyle.current.text).sp), color = fg, onTextLayout = { tl = it })
+        androidx.compose.material3.Text(text, style = chatFont(15.5f * LocalChatStyle.current.text).copy(lineHeight = (20.4f * LocalChatStyle.current.text).sp), color = fg, onTextLayout = { tl = it })
         Meta(m, fg)
     }) { ms, cons ->
         val tp = ms[0].measure(cons.copy(minWidth = 0))
@@ -261,7 +259,8 @@ private fun FileRow(m: Message, out: Boolean, fg: Color) {
     val name = m.att?.name ?: "Файл"
     val ext = name.substringAfterLast('.', "").uppercase()
     val remote by produceState<String?>(Fixture.sizes[name], m.att?.url) { if (value == null && !repo.demo.value) value = remoteSize(repo, m.att)?.let { fmtSize(it) } }
-    Row(Modifier.widthIn(min = 210.dp).clip(RoundedCornerShape(12.dp)).clickable { openAttachment(ctx, repo, m.att) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    val ov = LocalOv.current
+    Row(Modifier.widthIn(min = 210.dp).clip(RoundedCornerShape(12.dp)).clickable { val a = m.att; if (a != null && isPdf(a) && !repo.demo.value) openPdf(ov, a) else openAttachment(ctx, repo, a) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).background(if (out) chatOutFg() else Sg.c.teal, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Ic("file", if (out) chatOut() else Sg.c.onTeal) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.widthIn(max = 200.dp)) {

@@ -311,8 +311,8 @@ fun Composer(
                                 if (!r.locked && !r.cancelled) {
                                     r.dx = minOf(0f, (ch.position.x - sx) / density.density)
                                     r.dy = minOf(0f, (ch.position.y - sy) / density.density)
-                                    if (r.dy < -70) { r.locked = true; r.dx = 0f; r.dy = 0f }
-                                    else if (r.dx < -120) { r.cancelled = true; onRecDone(r, false); return@awaitEachGesture }
+                                    if (r.dy < -52) { r.locked = true; r.dx = 0f; r.dy = 0f }
+                                    else if (r.dx < -104) { r.cancelled = true; onRecDone(r, false); return@awaitEachGesture }
                                 }
                                 ch.consume()
                             }
@@ -449,9 +449,9 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
     Box(Modifier.fillMaxSize().background(if (r.flash) Color(0xF2FFFAF0) else Color(0xFF060C0C).copy(alpha = dimA * appear.value.coerceIn(0f, 1f))).clickable(enabled = false) {}) {
         val t = r.elapsed(now) / 1000f
         Column(Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(top = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(296.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(282.dp), contentAlignment = Alignment.Center) {
                 // круг вырастает из кнопки записи (справа снизу) в центр
-                Box(Modifier.size(276.dp).graphicsLayer {
+                Box(Modifier.size(282.dp).graphicsLayer {
                     val a = appear.value
                     scaleX = (.12f + .88f * a) * (1 - flip.value); scaleY = .12f + .88f * a
                     translationX = (1 - a) * 150.dp.toPx(); translationY = (1 - a) * 520.dp.toPx(); alpha = a.coerceIn(0f, 1f)
@@ -473,11 +473,12 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
                         }
                     }
                 }
-                // кольцо вплотную к кругу: бледная дорожка и белый прогресс до 60 с, как в Telegram
-                Canvas(Modifier.size(296.dp).graphicsLayer { val a = appear.value; scaleX = .12f + .88f * a; scaleY = .12f + .88f * a
+                // кольцо внутри круга (эталон v1): бледная дорожка 22 % и белый прогресс до 60 с
+                Canvas(Modifier.size(282.dp).graphicsLayer { val a = appear.value; scaleX = .12f + .88f * a; scaleY = .12f + .88f * a
                     translationX = (1 - a) * 150.dp.toPx(); translationY = (1 - a) * 520.dp.toPx(); alpha = a.coerceIn(0f, 1f) }) {
-                    val sw = 3.5.dp.toPx(); val inset = sw / 2 + 1.dp.toPx()
+                    val sw = 3.5.dp.toPx(); val inset = sw / 2 + 9.dp.toPx()
                     val tl = Offset(inset, inset); val sz = Size(size.width - inset * 2, size.height - inset * 2)
+                    drawArc(Color.White.copy(alpha = .22f), 0f, 360f, false, tl, sz, style = Stroke(sw))
                     drawArc(Color.White, -90f, 360f * (t / 60f).coerceIn(0.004f, 1f), false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
                 }
             }

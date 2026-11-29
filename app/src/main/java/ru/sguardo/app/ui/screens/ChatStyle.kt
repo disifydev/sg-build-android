@@ -75,10 +75,10 @@ fun rememberChatStyle(): ChatStyle {
     return ChatStyle(pair?.let { Color(it.first) }, pair?.let { Color(it.second) }, r.dp, ts, an)
 }
 
-@Composable fun chatOut(): Color = LocalChatStyle.current.out ?: Sg.c.pc
+@Composable fun chatOut(): Color = LocalChatStyle.current.out ?: CP.bubOut
 /** входящий пузырь: почти белый на светлых обоях, тёмно-серый в тёмной теме (макет Android) */
-@Composable fun chatIn(): Color = if (Sg.c.dark) Color(0xFF2A2B2E) else Color(0xFFFCFAF6)
-@Composable fun chatOutFg(): Color = LocalChatStyle.current.outFg ?: Sg.c.onPc
+@Composable fun chatIn(): Color = CP.bubIn
+@Composable fun chatOutFg(): Color = LocalChatStyle.current.outFg ?: CP.bubOutText
 
 /** «Ещё → Оформление», как в Telegram: предпросмотр, лента цветовых тем, обои, тема, текст, углы, анимации. */
 @Composable

@@ -107,6 +107,7 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
     val items = remember { mutableStateListOf<PrepItem>().also { it.addAll(initial) } }
     var caption by remember { mutableStateOf(initialCaption) }
     var compress by remember { mutableStateOf(true) }
+    var editing by remember { mutableStateOf<Pair<Int, android.graphics.Bitmap>?>(null) }
     val pager = rememberPagerState { items.size }
     val scope = rememberCoroutineScope()
     val strip = rememberLazyListState()
@@ -135,6 +136,15 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = close), contentAlignment = Alignment.Center) { Ic("x", fg) }
                 T(if (files) (if (items.size > 1) "Файлов: ${items.size}" else "Отправить файл") else if (items.size > 1) "${pager.currentPage + 1} из ${items.size}" else "Отправить",
                     body(17f, FontWeight.SemiBold), fg, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                // «Правка» фото: кисть, овал, мозаика, ластик
+                val curItem = items.getOrNull(pager.currentPage)
+                if (!files && curItem?.file != null && !curItem.isVideo) Box(Modifier.size(48.dp).clip(CircleShape).clickable {
+                    val i = pager.currentPage; val f = items[i].file ?: return@clickable
+                    scope.launch {
+                        val b = withContext(Dispatchers.IO) { decodeForEdit(f) }
+                        if (b != null) editing = i to b else repo.toast("Не получилось открыть фото")
+                    }
+                }, contentAlignment = Alignment.Center) { Ic("edit", fg) }
                 if (!files) Box(Modifier.size(48.dp).clip(CircleShape).clickable {
                     val i = pager.currentPage.coerceAtMost(items.lastIndex)
                     if (items.size <= 1) close() else items.removeAt(i)
@@ -209,6 +219,15 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
                 }
             }
         }
+        editing?.let { (idx, bmp) ->
+            PhotoEditorV1(bmp, onCancel = { editing = null }) { out ->
+                editing = null
+                scope.launch {
+                    val nf = withContext(Dispatchers.IO) { java.io.File(ctx.cacheDir, "edit-${System.currentTimeMillis()}.jpg").also { f -> f.outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) } } }
+                    if (idx in items.indices) items[idx] = PrepItem(nf, items[idx].name.substringBeforeLast('.') + ".jpg", "image/jpeg")
+                }
+            }
+        }
     }
 }
 
@@ -243,3 +262,12 @@ fun compressImage(ctx: Context, src: File): File = try {
     out.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
     if (out.length() in 1 until src.length()) out else { out.delete(); src }
 } catch (_: Exception) { src }
+
+/** Фото для редактора: не больше 2560 по длинной стороне. */
+fun decodeForEdit(f: java.io.File): android.graphics.Bitmap? = try {
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(f.path, o)
+    var smp = 1
+    while (maxOf(o.outWidth, o.outHeight) / (smp * 2) >= 2560) smp *= 2
+    android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = smp; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 })
+} catch (_: Exception) { null }

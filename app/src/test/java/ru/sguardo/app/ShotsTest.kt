@@ -178,4 +178,20 @@ class ShotsTest(private val theme: String) {
     @Test fun s39_later() { openLater(ov, repo, ApplicationProvider.getApplicationContext(), "anna", "Пришлю ссылку", null) {}; shot("39_sheet_send_later") { ChatScreen("anna") } }
     @Test fun s40_rec_voice() = shot("40_recording_voice") { ChatScreen("maria", initialRec = RecState(false, System.currentTimeMillis() - 3200).also { it.dx = -30f }) }
     @Test fun s41_rec_circle() = shot("41_recording_circle") { ChatScreen("maria", initialRec = RecState(true, System.currentTimeMillis() - 4000).also { it.locked = true }) }
+    // чат v1: пересылка листом, просмотрщик с плёнкой, редактор фото
+    @Test fun s42_forward() {
+        val ids = listOf(repo.messages("maria").last().id)
+        ru.sguardo.app.ui.screens.openForwardV1(ov, repo, "maria", ids) {}
+        shot("42_forward_sheet") { ChatScreen("maria") }
+    }
+    @Test fun s43_viewer() {
+        val hit = repo.state.value.conversations.firstNotNullOfOrNull { c -> repo.messages(c.id).firstOrNull { it.kind == "photo" }?.let { c.id to it.id } }
+        if (hit != null) ru.sguardo.app.ui.screens.openChatMedia(ov, repo, hit.first, hit.second)
+        shot("43_media_viewer") { ChatScreen(hit?.first ?: "anna") }
+    }
+    @Test fun s44_photo_editor() {
+        val b = android.graphics.Bitmap.createBitmap(900, 1200, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(b).drawColor(android.graphics.Color.rgb(120, 170, 190))
+        shot("44_photo_editor") { ru.sguardo.app.ui.screens.PhotoEditorV1(b, onCancel = {}) {} }
+    }
 }
