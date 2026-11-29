@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -351,7 +353,7 @@ fun Modifier.bubbleHighlight(on: Boolean, shape: Shape): Modifier {
     return this.drawBehind {
         val o = shape.createOutline(size, layoutDirection, this)
         val g = 6.dp.toPx() * a.value
-        androidx.compose.ui.graphics.drawscope.inset(-g, -g) {
+        inset(-g, -g) {
             drawOutline(shape.createOutline(Size(size.width, size.height), layoutDirection, this), acc.copy(alpha = .14f * a.value))
         }
         drawOutline(o, acc.copy(alpha = .55f * a.value), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
