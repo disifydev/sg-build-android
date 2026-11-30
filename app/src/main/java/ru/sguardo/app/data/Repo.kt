@@ -423,7 +423,33 @@ class Repo private constructor(val ctx: Context) {
     }
 
     // ---------- сообщения ----------
-    fun send(convId: String, text: String, replyTo: String? = null, attachments: List<Attachment> = emptyList(), round: Boolean = false) {
+    /** Перевод включён в кабинете и пользователь согласился отправлять текст в ИИ. */
+    val translateReady: Boolean get() = state.value.workspace?.translate != false && prefs.aiConsent.value == true
+
+    /** Язык клиента, если он правда пишет не по-русски: язык в карточке и большинство последних входящих не кириллицей. */
+    fun foreignLang(convId: String): String? {
+        val c = contact(conv(convId)?.contactId) ?: return null
+        val l = c.lang?.lowercase()?.takeIf { it.isNotBlank() && !it.startsWith("ru") } ?: return null
+        var foreign = 0; var total = 0
+        for (m in messages(convId).asReversed()) {
+            if (m.isOut) continue
+            if (total >= 6) break
+            val words = m.text.split(Regex("\\s+")).filter { w -> val lw = w.lowercase(); !(lw.startsWith("@") || lw.startsWith("#") || "://" in lw || lw.startsWith("www.") || "t.me/" in lw) }
+            val letters = words.joinToString("").filter { it.isLetter() }
+            if (letters.length < 12) continue
+            total++
+            if (letters.count { it in 'Ѐ'..'ӿ' } * 2 < letters.length) foreign++
+        }
+        return if (total > 0 && foreign * 2 > total) l else null
+    }
+
+    /** Перевести входящие диалога на язык менеджера (сервер переводит только непереведённое, с кэшем). */
+    fun translateIncoming(convId: String) {
+        if (demo.value || !translateReady) return
+        scope.launch { try { applyStateFrom(api.call("POST", "/api/translate/", obj("conversationId" to convId))) } catch (_: Exception) {} }
+    }
+
+    fun send(convId: String, text: String, replyTo: String? = null, attachments: List<Attachment> = emptyList(), round: Boolean = false, translate: Boolean = false) {
         val tmp = Message(id = "tmp-${System.nanoTime()}", dir = "out", text = text, at = isoOf(Clock.now()), attachments = attachments.ifEmpty { null },
             replyTo = replyTo?.let { id -> messages(convId).firstOrNull { it.id == id }?.let { ReplyRef(it.id, it.snippet, it.dir) } }, pending = true)
         if (demo.value) {
@@ -441,7 +467,7 @@ class Repo private constructor(val ctx: Context) {
         pending.value = pending.value + (convId to (pending.value[convId].orEmpty() + tmp))
         scope.launch {
             try {
-                val body = obj("conversationId" to convId, "text" to text, "replyTo" to replyTo,
+                val body = obj("conversationId" to convId, "text" to text, "replyTo" to replyTo, "translate" to (translate && translateReady && text.isNotBlank()),
                     "attachments" to attachments.mapNotNull { a -> a.mediaId?.let { mapOf("mediaId" to it, "round" to (a.round == true || round)) } })
                 applyStateFrom(api.call("POST", "/api/messages/send/", body))
                 saveDraft(convId, "")

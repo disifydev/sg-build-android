@@ -193,6 +193,7 @@ fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (
             }
             Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 2.dp)) {
                 if (m.text.isNotBlank()) TextWithMeta(m.text, fg, m) else Row(Modifier.align(Alignment.End)) { Meta(m, fg) }
+                TranslationLine(m, fg)
                 if (reaction != null) ReactionChip(reaction, fg)
             }
         }
@@ -209,6 +210,7 @@ fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (
             if (m.kind == "file") FileRow(m, out, fg)
             if (m.kind == "file" && m.text.isBlank()) Row(Modifier.align(Alignment.End)) { Meta(m, fg) }
             else if (m.text.isNotBlank()) TextWithMeta(m.text, fg, m)
+            TranslationLine(m, fg)
             if (reaction != null) ReactionChip(reaction, fg)
         }
     }
@@ -238,6 +240,22 @@ fun AlbumGridA(media: List<ru.sguardo.app.data.Attachment>, compact: Boolean, on
                     }
                 }
             }
+        }
+    }
+}
+
+/** Перевод под чертой: у входящего — на русский, у своего — «вы написали: …» (клиенту ушёл перевод). Совпадает с оригиналом — не показываем. */
+@Composable
+fun TranslationLine(m: Message, fg: Color) {
+    val tr = m.translation?.text?.trim().orEmpty()
+    val norm = { x: String -> x.lowercase().filter { it.isLetterOrDigit() } }
+    if (tr.isEmpty() || norm(tr) == norm(m.text)) return
+    Column(Modifier.padding(top = 6.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max).widthIn(max = 278.dp)) {
+        Box(Modifier.fillMaxWidth().height(.75.dp).background(fg.copy(alpha = .14f)))
+        Row(Modifier.padding(top = 5.dp)) {
+            Ic("globe", CP.accent, size = 13.dp, modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.width(5.dp))
+            T((if (m.isOut) "вы написали: " else "") + tr, chatFont(12.8f * LocalChatStyle.current.text), fg.copy(alpha = .72f))
         }
     }
 }

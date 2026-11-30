@@ -58,6 +58,12 @@ class Prefs(context: Context, private val memory: Boolean = false) {
     fun setTextScale(v: Float) { textScale.value = v; sp.edit().putFloat("textScale", v).apply() }
     fun setAnimations(v: Boolean) { animations.value = v; sp.edit().putBoolean("animations", v).apply() }
     fun setTutor(v: Boolean) { tutor.value = v; sp.edit().putBoolean("tutor", v).apply() }
+    /** согласие отправлять текст переписки в ИИ-сервисы перевода: null — не спрашивали */
+    val aiConsent = MutableStateFlow(if (sp.contains("aiConsent")) sp.getBoolean("aiConsent", false) else null)
+    fun setAiConsent(v: Boolean) { aiConsent.value = v; sp.edit().putBoolean("aiConsent", v).apply() }
+    /** переводить исходящие на язык клиента (переключатель «RU → TR» над полем ввода) */
+    val translateOut = MutableStateFlow(sp.getBoolean("translateOut", true))
+    fun setTranslateOut(v: Boolean) { translateOut.value = v; sp.edit().putBoolean("translateOut", v).apply() }
     fun setOnboarded(v: Boolean) { onboarded.value = v; sp.edit().putBoolean("onboarded", v).apply() }
     fun setNamesFromBook(v: Boolean) { namesFromBook.value = v; sp.edit().putBoolean("book", v).apply() }
     fun setNotifyMessages(v: Boolean) { notifyMessages.value = v; sp.edit().putBoolean("n1", v).apply() }

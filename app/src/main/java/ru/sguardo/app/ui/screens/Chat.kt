@@ -164,6 +164,17 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
     val widthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
 
     LaunchedEffect(id) { repo.markRead(id); repo.loadHistory(id); repo.loadScheduled(id) }
+    // перевод: клиент пишет не по-русски — один раз спросить согласие на ИИ, затем перевести входящие
+    val aiConsent by repo.prefs.aiConsent.collectAsState()
+    val trOut by repo.prefs.translateOut.collectAsState()
+    val trLang = remember(msgs, st.workspace) { if (st.workspace?.translate != false) repo.foreignLang(id) else null }
+    LaunchedEffect(id, trLang, aiConsent) {
+        if (trLang == null || repo.demo.value) return@LaunchedEffect
+        if (aiConsent == null) ov.confirm(DialogSpec("Перевод переписки", "Клиент пишет на другом языке. Чтобы переводить его сообщения и ваши ответы, текст переписки отправляется в сервис перевода на основе ИИ. Разрешить?",
+            buttons = listOf(DialogBtn("Не сейчас") { repo.prefs.setAiConsent(false) }, DialogBtn("Разрешить") { repo.prefs.setAiConsent(true) })))
+        else if (aiConsent == true) repo.translateIncoming(id)
+    }
+    val trActive = trLang != null && aiConsent == true && trOut
     var firstScroll by remember(id) { mutableStateOf(true) }
     LaunchedEffect(msgs.size) {
         // своё новое сообщение — всегда вниз; чужое — если и так были внизу
@@ -218,7 +229,7 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
         val v = text.value.trim()
         if (v.isNotEmpty()) {
             if (edit != null) { repo.editMessage(id, edit!!, v); flash = edit; edit = null }
-            else { repo.send(id, v, reply); reply = null }
+            else { repo.send(id, v, reply, translate = trActive); reply = null }
             text.value = ""; repo.saveDraft(id, ""); tpl = false
         }
     }
@@ -299,8 +310,15 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                     CBar(if (isEdit) "edit" else "reply", if (isEdit) "Редактирование" else if (barMsg.isOut) "Ответ на своё сообщение" else repo.nameOf(contact), barMsg.snippet) {
                         if (isEdit) text.value = ""; reply = null; edit = null }
                 } } else null
+                // «RU → TR» над полем: исходящие уходят клиенту на его языке
+                val barAll: (@Composable () -> Unit)? = if (trLang != null && aiConsent == true || barC != null) { {
+                    Column {
+                        if (trLang != null && aiConsent == true) TranslateChipA(trLang, trOut) { repo.prefs.setTranslateOut(!trOut) }
+                        barC?.invoke()
+                    }
+                } } else null
                 Composer(id, text,
-                    bar = barC,
+                    bar = barAll,
                     showTpl = tpl, onTplToggle = { tpl = !tpl }, onSend = doSend,
                     onAttach = { openAttach(ov, repo, perms, ctx, id, onText = { t -> text.value = t; repo.saveDraft(id, t) }) { tpl = true } },
                     onLater = { if (text.value.isBlank()) repo.toast("Сначала напишите сообщение") else openLater(ov, repo, ctx, id, text.value.trim(), reply) { text.value = ""; repo.saveDraft(id, ""); reply = null } },
@@ -680,4 +698,19 @@ fun copyToCache(ctx: Context, uri: Uri): Triple<File, String, String>? = try {
 /** Предпросмотр фото перед отправкой: тот же экран подготовки, что и для нескольких. */
 fun openPhotoPreview(ov: Overlays, repo: Repo, convId: String, file: Triple<File, String, String>?, demoName: String?) {
     openMediaPrep(ov, convId, listOf(if (file != null) PrepItem(file.first, file.second, file.third) else PrepItem(null, demoName ?: "demo:0", "image/jpeg")))
+}
+
+/** Переключатель перевода исходящих: «RU → TR» и тумблер. */
+@Composable
+fun TranslateChipA(lang: String, on: Boolean, onToggle: () -> Unit) {
+    val code = lang.take(2).uppercase()
+    Row(Modifier.padding(start = 6.dp, top = 2.dp, bottom = 4.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(CP.input).clickable(onClick = onToggle).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Ic("globe", if (on) CP.accent else CP.text3, size = 14.dp)
+        Spacer(Modifier.width(6.dp))
+        T(if (on) "RU → $code" else "без перевода", chatFont(12.5f, FontWeight.Medium), if (on) CP.text else CP.text3)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.size(26.dp, 15.dp).clip(RoundedCornerShape(8.dp)).background(if (on) CP.accent else CP.text3.copy(alpha = .35f)).padding(2.dp),
+            contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.size(11.dp).clip(CircleShape).background(Color.White)) }
+    }
 }
