@@ -136,13 +136,16 @@ import kotlin.math.roundToInt
 data class ViewItem(val msgId: String, val url: String?, val demo: String?, val video: Boolean, val round: Boolean, val name: String)
 
 /** Все фото и видео чата, по порядку; открыть на нужном сообщении. */
-fun openChatMedia(ov: ru.sguardo.app.ui.Overlays, repo: Repo, convId: String, msgId: String) {
-    val items = repo.messages(convId).filter { it.kind == "photo" || it.kind == "video" }.map { m ->
-        val url = imageUrl(repo, m.att)
-        val demo = url == null || m.att?.name?.startsWith("demo:") == true
-        ViewItem(m.id, if (demo) null else url, if (demo) m.att?.name else null, m.kind == "video", m.att?.round == true, m.att?.name ?: "")
+fun openChatMedia(ov: ru.sguardo.app.ui.Overlays, repo: Repo, convId: String, msgId: String, index: Int = 0) {
+    // каждый кадр альбома — отдельная страница; ключ «id#номер»
+    val items = repo.messages(convId).filter { it.kind == "photo" || it.kind == "video" }.flatMap { m ->
+        m.attachments.orEmpty().filter { (it.kind == "image" || it.kind == "video") && it.round != true }.mapIndexed { i, a ->
+            val url = imageUrl(repo, a)
+            val demo = url == null || a.name?.startsWith("demo:") == true
+            ViewItem("${m.id}#$i", if (demo) null else url, if (demo) a.name else null, a.kind == "video", false, a.name ?: "")
+        }
     }
-    val start = items.indexOfFirst { it.msgId == msgId }.coerceAtLeast(0)
+    val start = items.indexOfFirst { it.msgId == "$msgId#$index" }.coerceAtLeast(0)
     if (items.isEmpty()) return
     ov.layer = { MediaViewerV1(items, start, convId) { ov.layer = null } }
 }
@@ -200,7 +203,7 @@ fun MediaViewerV1(items: List<ViewItem>, start: Int, convId: String, close: () -
                     if (cur != null && !cur.video && cur.url != null) DarkPill("Правка", "edit") {
                         scope.launch { loadBitmap(ctx, cur.url)?.let { editing = it } ?: repo.toast("Фото ещё не загрузилось") }
                     }
-                    DarkPill("Сохранить", "save") { cur?.let { c -> repo.messages(convId).firstOrNull { it.id == c.msgId }?.let { saveAttachment(ctx, repo, it) } } }
+                    DarkPill("Сохранить", "save") { cur?.let { c -> repo.messages(convId).firstOrNull { it.id == c.msgId.substringBefore('#') }?.let { saveAttachment(ctx, repo, it) } } }
                 }
             }
         }

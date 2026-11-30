@@ -198,14 +198,14 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
         rec.value = null
         val secs = r.elapsed() / 1000f
         if (FAKE_DEVICES) {
-            if (send && secs >= .7f) repo.sendFile(id, File(""), if (r.circle) "circle.mp4" else "voice.m4a", "", if (r.circle) "video" else "audio", r.circle, secs.roundToInt().coerceAtLeast(1))
+            if (send && secs >= .5f) repo.sendFile(id, File(""), if (r.circle) "circle.mp4" else "voice.m4a", "", if (r.circle) "video" else "audio", r.circle, secs.roundToInt().coerceAtLeast(1))
             else if (send) repo.toast(if (r.circle) "Удерживайте, чтобы записать кружок" else "Удерживайте, чтобы записать голосовое")
         } else if (r.circle) {
-            cam.onDone = { f -> if (send && f != null && secs >= .7f) repo.sendFile(id, f, "Кружок.mp4", "video/mp4", "video", true, secs.roundToInt()) else f?.delete(); cam.recording = null; cam.onDone = null }
+            cam.onDone = { f -> if (send && f != null && secs >= .5f) repo.sendFile(id, f, "Кружок.mp4", "video/mp4", "video", true, secs.roundToInt()) else f?.delete(); cam.recording = null; cam.onDone = null }
             cam.recording?.stop() ?: run { cam.onDone = null }
             cam.torch(false)
         } else {
-            if (send && secs >= .7f) {
+            if (send && secs >= .5f) {
                 val f = voice.stop()
                 if (f != null) repo.sendFile(id, f, "Голосовое.m4a", "audio/mp4", "audio", false, secs.roundToInt())
                 else repo.toast("Голосовое не отправлено: ${voice.error ?: "запись не сохранилась"}")

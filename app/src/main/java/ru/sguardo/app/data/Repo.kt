@@ -475,6 +475,24 @@ class Repo private constructor(val ctx: Context) {
         }
     }
 
+    /** Альбом: 2–10 фото и видео одним сообщением (в Telegram уходит одним альбомом). */
+    fun sendAlbum(convId: String, items: List<Pair<File, Attachment>>, caption: String = "") {
+        if (demo.value) {
+            send(convId, caption, attachments = items.map { (f, a) -> a.copy(url = if (f.exists() && f.length() > 0) f.toURI().toString() else a.url) }); return
+        }
+        val tmp = Message(id = "tmp-${System.nanoTime()}", dir = "out", text = caption, at = isoOf(Clock.now()), pending = true,
+            attachments = items.map { (f, a) -> a.copy(url = f.toURI().toString()) })
+        pending.value = pending.value + (convId to (pending.value[convId].orEmpty() + tmp))
+        scope.launch {
+            try {
+                val ups = items.map { (f, a) -> api.upload(f, a.name ?: f.name, a.mime ?: "application/octet-stream") }
+                val body = obj("conversationId" to convId, "text" to caption, "attachments" to ups.map { mapOf("mediaId" to (it.mediaId ?: ""), "round" to false) })
+                applyStateFrom(api.call("POST", "/api/messages/send/", body))
+            } catch (e: Exception) { toast("Не отправлено: ${friendly(e)}") }
+            finally { pending.value = pending.value + (convId to pending.value[convId].orEmpty().filter { it.id != tmp.id }) }
+        }
+    }
+
     private fun localMsg(convId: String, f: (List<Message>) -> List<Message>) {
         state.value = state.value.copy(conversations = state.value.conversations.map { if (it.id == convId) it.copy(messages = f(it.messages)) else it })
         history.value[convId]?.let { history.value = history.value + (convId to f(it)) }

@@ -184,7 +184,9 @@ fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (
             val demoPic = url == null || m.att?.name?.startsWith("demo:") == true
             // фото и видео — во внутреннем просмотрщике со всеми медиа чата
             val open = Modifier.clickable(enabled = !compact) { openChatMedia(ov, repo, c.id, m.id) }
-            Box {
+            val media = m.attachments.orEmpty().filter { it.kind == "image" || it.kind == "video" }
+            if (media.size > 1) AlbumGridA(media, compact) { i -> openChatMedia(ov, repo, c.id, m.id, i) }
+            else Box {
                 if (demoPic) DemoPhoto(m.att?.name, Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(15.dp)).then(open))
                 else AsyncImage(url, null, Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp).clip(RoundedCornerShape(15.dp)).background(Sg.c.hair).then(open), contentScale = ContentScale.Crop)
                 if (m.kind == "video") Box(Modifier.align(Alignment.Center).size(48.dp).background(Color.Black.copy(alpha = .35f), CircleShape), contentAlignment = Alignment.Center) { Ic("play", Color.White) }
@@ -208,6 +210,34 @@ fun BubbleBody(m: Message, c: Conversation, compact: Boolean = false, onQuote: (
             if (m.kind == "file" && m.text.isBlank()) Row(Modifier.align(Alignment.End)) { Meta(m, fg) }
             else if (m.text.isNotBlank()) TextWithMeta(m.text, fg, m)
             if (reaction != null) ReactionChip(reaction, fg)
+        }
+    }
+}
+
+/** Альбом как в Telegram: ряды по 1–3 кадра во всю ширину пузыря. */
+@Composable
+fun AlbumGridA(media: List<ru.sguardo.app.data.Attachment>, compact: Boolean, onOpen: (Int) -> Unit) {
+    val repo = LocalRepo.current
+    val rows = when (media.size) { 2 -> listOf(2); 3 -> listOf(1, 2); 4 -> listOf(2, 2); 5 -> listOf(2, 3); 6 -> listOf(3, 3); 7 -> listOf(1, 3, 3); 8 -> listOf(2, 3, 3); 9 -> listOf(3, 3, 3); else -> listOf(1, 3, 3, 3) }
+    var k = 0
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        rows.forEach { n ->
+            val h = when (n) { 1 -> 170.dp; 2 -> 128.dp; else -> 88.dp }
+            Row(Modifier.fillMaxWidth().height(h), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(n) {
+                    val i = k++
+                    val a = media.getOrNull(i)
+                    Box(Modifier.weight(1f).fillMaxHeight().background(Sg.c.hair).clickable(enabled = !compact && a != null) { onOpen(i) }, contentAlignment = Alignment.Center) {
+                        if (a != null) {
+                            val url = imageUrl(repo, a)
+                            if (url == null || a.name?.startsWith("demo:") == true) DemoPhoto(a.name, Modifier.fillMaxSize())
+                            else if (a.kind == "video") coil.compose.AsyncImage(coil.request.ImageRequest.Builder(LocalContext.current).data(url).decoderFactory(coil.decode.VideoFrameDecoder.Factory()).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            if (a.kind == "video") Box(Modifier.size(36.dp).background(Color.Black.copy(alpha = .4f), CircleShape), contentAlignment = Alignment.Center) { Ic("play", Color.White, size = 18.dp) }
+                        }
+                    }
+                }
+            }
         }
     }
 }

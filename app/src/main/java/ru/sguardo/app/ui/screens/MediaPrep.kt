@@ -80,6 +80,7 @@ import ru.sguardo.app.ui.T
 import ru.sguardo.app.ui.theme.Sg
 import ru.sguardo.app.ui.theme.body
 import java.io.File
+import ru.sguardo.app.data.Attachment
 
 /** Что готовим к отправке: файл с телефона или демо-картинка. */
 data class PrepItem(val file: File?, val name: String, val mime: String) {
@@ -234,6 +235,21 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
 /** Отправка подготовленного: подпись у первого, фото по желанию сжимаются. */
 suspend fun sendPrepared(repo: Repo, ctx: Context, convId: String, list: List<PrepItem>, cap: String, compress: Boolean, files: Boolean) {
     if (list.isEmpty()) { repo.toast("Не получилось прочитать файл"); return }
+    // 2–10 фото и видео — одним альбомом (в Telegram приходит альбомом, а не пачкой сообщений)
+    if (!files && list.size >= 2 && list.all { it.isImage || it.isVideo }) {
+        list.chunked(10).forEachIndexed { ci, chunk ->
+            val parts = chunk.map { it ->
+                if (it.file == null) File("") to Attachment(kind = if (it.isVideo) "video" else "image", name = it.name, url = "", mime = it.mime)
+                else {
+                    val f = if (compress && it.isImage && !it.isVideo) withContext(Dispatchers.IO) { compressImage(ctx, it.file) } else it.file
+                    val (name, mime) = if (f !== it.file) it.name.substringBeforeLast('.') + ".jpg" to "image/jpeg" else it.name to it.mime
+                    f to Attachment(kind = if (it.isVideo) "video" else "image", name = name, mime = mime)
+                }
+            }
+            withContext(Dispatchers.Main) { repo.sendAlbum(convId, parts, if (ci == 0) cap else "") }
+        }
+        return
+    }
     list.forEachIndexed { i, it ->
         val c = if (i == 0) cap else ""
         if (it.file == null) { withContext(Dispatchers.Main) { repo.sendFile(convId, File(""), it.name, "", if (files || !it.isImage) "file" else "image", caption = c) }; return@forEachIndexed }

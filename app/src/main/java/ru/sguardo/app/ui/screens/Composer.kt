@@ -290,7 +290,7 @@ fun Composer(
                             awaitEachGesture { awaitFirstDown(); val up = waitForUpOrCancellation(); if (up != null) onSend() }
                         } else awaitEachGesture {
                             val down = awaitFirstDown()
-                            val upEarly = withTimeoutOrNull(220) { waitForUpOrCancellation() }
+                            val upEarly = withTimeoutOrNull(150) { waitForUpOrCancellation() }
                             if (upEarly != null) {
                                 circleMode = !circleMode
                                 val c = circleMode
