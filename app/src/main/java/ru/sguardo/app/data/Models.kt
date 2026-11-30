@@ -57,6 +57,8 @@ data class Message(
     val pending: Boolean = false,
     val edited: Boolean = false,
     val forwardedFrom: String? = null,
+    /** id в сети («peer:номер»): по номеру видно, прочитал ли собеседник */
+    val externalId: String? = null,
 ) {
     val isOut get() = dir == "out"
     val time: Long get() = parseIso(at)

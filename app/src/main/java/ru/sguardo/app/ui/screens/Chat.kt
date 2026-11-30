@@ -253,7 +253,7 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
     // сообщения, которые уже были при открытии чата, не анимируем
     val seenIds = remember(id) { msgs.map { it.id }.toHashSet() }
     val hub = remember(id) { PlayerHub() }
-    androidx.compose.runtime.CompositionLocalProvider(LocalPlayer provides hub) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPlayer provides hub, LocalReadOut provides conv.meta?.get("readOut")?.toLongOrNull()) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .25f * k))) {
         Column(Modifier.fillMaxSize().graphicsLayer { translationX = k * 22 * density.density; scaleX = 1 - .1f * k; scaleY = 1 - .1f * k }
             .clip(RoundedCornerShape((k * 30).dp)).background(Sg.c.surface).imePadding()

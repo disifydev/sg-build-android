@@ -274,8 +274,19 @@ fun Meta(m: Message, fg: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.graphicsLayer { alpha = .65f }) {
         if (m.edited) T("изм. ", chatFont(11f), fg)
         T(Fmt.hm(m.time), chatFont(11f), fg)
-        if (m.isOut) { Spacer(Modifier.width(3.dp)); Ic(if (m.pending) "clock" else "checks", fg, size = 13.dp) }
+        if (m.isOut) { Spacer(Modifier.width(3.dp)); Ic(if (m.pending) "clock" else if (isReadOut(m)) "checks" else "check", fg, size = 13.dp) }
     }
+}
+
+/** «Прочитано до» диалога (номер сообщения в Telegram); null — сеть не сообщает. */
+val LocalReadOut = androidx.compose.runtime.compositionLocalOf<Long?> { null }
+
+/** Прочитал ли собеседник наше сообщение: одна галочка — отправлено, две — прочитано. */
+@Composable
+fun isReadOut(m: Message): Boolean {
+    val r = LocalReadOut.current ?: return false
+    val no = m.externalId?.substringAfterLast(':')?.toLongOrNull() ?: return false
+    return no <= r
 }
 
 /** Текст с временем в конце последней строки, если помещается (как в Telegram). */
@@ -464,7 +475,7 @@ fun CircleMsg(m: Message, compact: Boolean) {
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).height(22.dp).background(Color.Black.copy(alpha = .4f), RoundedCornerShape(11.dp)).padding(horizontal = 9.dp),
             verticalAlignment = Alignment.CenterVertically) {
             T(if (started) Fmt.dur((prog.value * len).toInt()) else Fmt.dur(len), body(11.5f), Color.White)
-            if (m.isOut) { Spacer(Modifier.width(3.dp)); Ic(if (m.pending) "clock" else "checks", Color.White, size = 13.dp) }
+            if (m.isOut) { Spacer(Modifier.width(3.dp)); Ic(if (m.pending) "clock" else if (isReadOut(m)) "checks" else "check", Color.White, size = 13.dp) }
         }
         m.reactions?.firstOrNull()?.let { r ->
             Box(Modifier.align(Alignment.BottomEnd).offset((-18).dp, (-16).dp).height(24.dp).background(Color.Black.copy(alpha = .4f), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { T(r.emoji, body(14f)) }
