@@ -227,6 +227,8 @@ interface Permissions {
     fun gallery(done: (Boolean) -> Unit) = done(false)
     /** снять фото камерой телефона (системное приложение камеры) */
     fun takePhoto(done: (java.io.File?) -> Unit) = done(null)
+    /** снять видео камерой телефона */
+    fun takeVideo(done: (java.io.File?) -> Unit) = done(null)
     fun audioBlocked(): Boolean = false
     fun cameraBlocked(): Boolean = false
     fun notificationsBlocked(): Boolean = false

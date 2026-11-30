@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -82,8 +84,19 @@ import ru.sguardo.app.ui.theme.body
 import java.io.File
 import ru.sguardo.app.data.Attachment
 
-/** Что готовим к отправке: файл с телефона или демо-картинка. */
-data class PrepItem(val file: File?, val name: String, val mime: String) {
+/**
+ * Правки видео из предпросмотра, как в Telegram: отрезок (мс), формат кадра (ширина/высота), короткая сторона
+ * 1080/720/480/360/240 и рисунок поверх (PNG в размере кадра после обрезки).
+ */
+data class VEdit(val startMs: Long = 0, val endMs: Long? = null, val aspect: Float? = null, val shortSide: Int? = null, val drawing: File? = null) {
+    val isEmpty get() = startMs <= 0 && endMs == null && aspect == null && shortSide == null && drawing == null
+}
+
+/** Как отправить выбранное: без сжатия (файлом), высокое качество, без группировки. */
+data class SendOpts(val asFiles: Boolean = false, val hq: Boolean = false, val grouped: Boolean = true)
+
+/** Что готовим к отправке: файл с телефона или демо-картинка; у видео — правки. */
+data class PrepItem(val file: File?, val name: String, val mime: String, val edit: VEdit? = null) {
     val isVideo get() = mime.startsWith("video")
     val isImage get() = mime.startsWith("image") || name.startsWith("demo:")
     val size get() = file?.length() ?: 0L
@@ -108,7 +121,9 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
     val items = remember { mutableStateListOf<PrepItem>().also { it.addAll(initial) } }
     var caption by remember { mutableStateOf(initialCaption) }
     var compress by remember { mutableStateOf(true) }
+    var opts by remember { mutableStateOf(SendOpts()) }
     var editing by remember { mutableStateOf<Pair<Int, android.graphics.Bitmap>?>(null) }
+    var cropping by remember { mutableStateOf<Pair<Int, android.graphics.Bitmap>?>(null) }
     val pager = rememberPagerState { items.size }
     val scope = rememberCoroutineScope()
     val strip = rememberLazyListState()
@@ -127,7 +142,7 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
     val send: () -> Unit = {
         val list = items.toList(); val cap = caption.trim()
         close()
-        repo.scope.launch { sendPrepared(repo, ctx, convId, list, cap, compress, files) }
+        repo.scope.launch { sendPrepared(repo, ctx, convId, list, cap, compress, files, opts) }
     }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * 60.dp.toPx() }.background(bg)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
@@ -139,6 +154,14 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
                     body(17f, FontWeight.SemiBold), fg, modifier = Modifier.weight(1f).padding(start = 6.dp))
                 // «Правка» фото: кисть, овал, мозаика, ластик
                 val curItem = items.getOrNull(pager.currentPage)
+                // обрезка фото: рамка, форматы, поворот
+                if (!files && curItem?.file != null && !curItem.isVideo) Box(Modifier.size(48.dp).clip(CircleShape).clickable {
+                    val i = pager.currentPage; val f = items[i].file ?: return@clickable
+                    scope.launch {
+                        val b = withContext(Dispatchers.IO) { decodeForEdit(f) }
+                        if (b != null) cropping = i to b else repo.toast("Не получилось открыть фото")
+                    }
+                }, contentAlignment = Alignment.Center) { Ic("crop", fg) }
                 if (!files && curItem?.file != null && !curItem.isVideo) Box(Modifier.size(48.dp).clip(CircleShape).clickable {
                     val i = pager.currentPage; val f = items[i].file ?: return@clickable
                     scope.launch {
@@ -173,7 +196,12 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
             } else {
                 HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { i -> items.getOrNull(i)?.let { it.name + it.file?.path } ?: i }) { i ->
                     val it = items.getOrNull(i) ?: return@HorizontalPager
-                    Box(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    val vf = it.file
+                    if (it.isVideo && vf != null) {
+                        // видео: просмотр, обрезка по длине, формат, рисование, разрешение
+                        VideoEditPane(vf, it.edit ?: VEdit(), onEdit = { e -> if (i in items.indices) items[i] = items[i].copy(edit = e) },
+                            active = pager.currentPage == i, modifier = Modifier.fillMaxSize().padding(vertical = 8.dp))
+                    } else Box(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                         if (it.file == null) DemoPhoto(it.name, Modifier.fillMaxWidth().aspectRatio(.8f).clip(RoundedCornerShape(10.dp)))
                         else AsyncImage(it.file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                         if (it.isVideo) Box(Modifier.size(60.dp).background(Color.Black.copy(alpha = .45f), CircleShape), contentAlignment = Alignment.Center) { Ic("play", Color.White, size = 26.dp) }
@@ -195,11 +223,12 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
                         Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = .12f)).clickable(onClick = add), contentAlignment = Alignment.Center) { Ic("plus", Color.White) }
                     }
                 }
-                if (items.any { it.isImage && !it.isVideo && it.file != null }) Row(Modifier.padding(start = 14.dp, bottom = 6.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = if (compress) .12f else .22f)).clickable { compress = !compress }.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Ic(if (compress) "check" else "image", Color.White, size = 14.dp); Spacer(Modifier.width(6.dp))
-                    T(if (compress) "Сжать фото: быстрее отправка" else "Без сжатия: оригинал", body(13f, FontWeight.Medium), Color.White)
+                // как отправить: без сжатия (файлом), высокое качество, без группировки
+                if (items.any { it.file != null }) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassChip("file", "Без сжатия", on = opts.asFiles) { opts = opts.copy(asFiles = !opts.asFiles) }
+                    GlassChip("sliders", "Высокое качество", on = opts.hq) { opts = opts.copy(hq = !opts.hq) }
+                    if (items.size > 1) GlassChip("grid", "Без группировки", on = !opts.grouped) { opts = opts.copy(grouped = !opts.grouped) }
                 }
             }
             // подпись и отправка
@@ -220,6 +249,15 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
                 }
             }
         }
+        cropping?.let { (idx, bmp) ->
+            CropEditorV(bmp, onCancel = { cropping = null }) { out ->
+                cropping = null
+                scope.launch {
+                    val nf = withContext(Dispatchers.IO) { java.io.File(ctx.cacheDir, "crop-${System.currentTimeMillis()}.jpg").also { f -> f.outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, it) } } }
+                    if (idx in items.indices) items[idx] = PrepItem(nf, items[idx].name.substringBeforeLast('.') + ".jpg", "image/jpeg")
+                }
+            }
+        }
         editing?.let { (idx, bmp) ->
             PhotoEditorV1(bmp, onCancel = { editing = null }) { out ->
                 editing = null
@@ -232,25 +270,37 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
     }
 }
 
-/** Отправка подготовленного: подпись у первого, фото по желанию сжимаются. */
-suspend fun sendPrepared(repo: Repo, ctx: Context, convId: String, list0: List<PrepItem>, cap: String, compress: Boolean, files: Boolean) {
+/**
+ * Отправка подготовленного: подпись у первого, фото по желанию сжимаются, видео сжимаются с правками.
+ * opts: «без сжатия» — оригиналы файлами; «высокое качество» — фото до 4096 px, видео 1080p; «без группировки» — по одному.
+ */
+suspend fun sendPrepared(repo: Repo, ctx: Context, convId: String, list0: List<PrepItem>, cap: String, compress: Boolean, files: Boolean, opts: SendOpts = SendOpts()) {
     if (list0.isEmpty()) { repo.toast("Не получилось прочитать файл"); return }
+    sendPreparedImpl(repo, ctx, convId, list0, cap, compress && !opts.asFiles, files || opts.asFiles, opts)
+}
+
+private suspend fun sendPreparedImpl(repo: Repo, ctx: Context, convId: String, list0: List<PrepItem>, cap: String, compress: Boolean, files: Boolean, opts: SendOpts) {
+    val maxPx = if (opts.hq) 4096 else 1920
     // видео сжимаем всегда (кроме «файлом»): несжатое длинное видео не пролезает в предел сервера и грузится вечность
     val list = if (files || list0.none { it.isVideo && it.file != null }) list0 else {
         withContext(Dispatchers.Main) { repo.toast("Готовлю видео к отправке…") }
         list0.map { it ->
             val src = it.file
             if (!it.isVideo || src == null) it
-            else VideoCompress.compress(ctx, src)?.let { out -> PrepItem(out, it.name.substringBeforeLast('.') + ".mp4", "video/mp4") } ?: it
+            else {
+                var edit = it.edit ?: VEdit()
+                if (opts.hq && edit.shortSide == null) edit = edit.copy(shortSide = 1080)
+                VideoCompress.compress(ctx, src, edit)?.let { out -> PrepItem(out, it.name.substringBeforeLast('.') + ".mp4", "video/mp4") } ?: it
+            }
         }
     }
     // 2–10 фото и видео — одним альбомом (в Telegram приходит альбомом, а не пачкой сообщений)
-    if (!files && list.size >= 2 && list.all { it.isImage || it.isVideo }) {
+    if (!files && opts.grouped && list.size >= 2 && list.all { it.isImage || it.isVideo }) {
         list.chunked(10).forEachIndexed { ci, chunk ->
             val parts = chunk.map { it ->
                 if (it.file == null) File("") to Attachment(kind = if (it.isVideo) "video" else "image", name = it.name, url = "", mime = it.mime)
                 else {
-                    val f = if (compress && it.isImage && !it.isVideo) withContext(Dispatchers.IO) { compressImage(ctx, it.file) } else it.file
+                    val f = if (compress && it.isImage && !it.isVideo) withContext(Dispatchers.IO) { compressImage(ctx, it.file, maxPx) } else it.file
                     val (name, mime) = if (f !== it.file) it.name.substringBeforeLast('.') + ".jpg" to "image/jpeg" else it.name to it.mime
                     f to Attachment(kind = if (it.isVideo) "video" else "image", name = name, mime = mime)
                 }
@@ -262,16 +312,15 @@ suspend fun sendPrepared(repo: Repo, ctx: Context, convId: String, list0: List<P
     list.forEachIndexed { i, it ->
         val c = if (i == 0) cap else ""
         if (it.file == null) { withContext(Dispatchers.Main) { repo.sendFile(convId, File(""), it.name, "", if (files || !it.isImage) "file" else "image", caption = c) }; return@forEachIndexed }
-        val f = if (!files && compress && it.isImage && !it.isVideo) withContext(Dispatchers.IO) { compressImage(ctx, it.file) } else it.file
+        val f = if (!files && compress && it.isImage && !it.isVideo) withContext(Dispatchers.IO) { compressImage(ctx, it.file, maxPx) } else it.file
         val (name, mime) = if (f !== it.file) it.name.substringBeforeLast('.') + ".jpg" to "image/jpeg" else it.name to it.mime
         val kind = when { files -> "file"; it.isVideo -> "video"; it.isImage -> "image"; else -> "file" }
         withContext(Dispatchers.Main) { repo.sendFile(convId, f, name, mime, kind, caption = c) }
     }
 }
 
-/** Сжатие фото до 1920 px по длинной стороне, JPEG 85; поворот по EXIF учитывает ImageDecoder. Если не вышло меньше — оригинал. */
-fun compressImage(ctx: Context, src: File): File = try {
-    val max = 1920
+/** Сжатие фото до 1920 px (высокое качество — 4096) по длинной стороне, JPEG 85; поворот по EXIF учитывает ImageDecoder. Если не вышло меньше — оригинал. */
+fun compressImage(ctx: Context, src: File, max: Int = 1920): File = try {
     val bmp: Bitmap = if (Build.VERSION.SDK_INT >= 28) {
         android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(src)) { d, info, _ ->
             val w = info.size.width; val h = info.size.height; val k = maxOf(w, h).toFloat() / max

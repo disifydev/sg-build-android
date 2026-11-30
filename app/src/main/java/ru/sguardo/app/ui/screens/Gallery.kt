@@ -33,6 +33,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -74,11 +77,35 @@ import java.io.File
 /** Фото или видео в сетке вложений; demo — номер картинки в демо. */
 data class GItem(val uri: Uri?, val video: Boolean, val dur: Long, val demo: Int? = null) { val key get() = uri?.toString() ?: "demo:$demo" }
 
-/** Последние фото и видео телефона (как лента в «Вложениях» Telegram). */
-fun loadRecent(ctx: Context, limit: Int = 90): List<GItem> = try {
+/** Альбом галереи: «Недавние», «Избранное», «Видео» или папка телефона (Камера, Скриншоты…). */
+data class GAlbum(val title: String, val bucket: String? = null, val videos: Boolean = false, val favorites: Boolean = false)
+
+/** Альбомы как в Telegram — переключаются внутри приложения. */
+fun loadAlbums(ctx: Context): List<GAlbum> {
+    val out = mutableListOf(GAlbum("Недавние"))
+    if (Build.VERSION.SDK_INT >= 30) out += GAlbum("Избранное", favorites = true)
+    out += GAlbum("Видео", videos = true)
+    try {
+        val proj = arrayOf(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+        val seen = LinkedHashSet<String>()
+        ctx.contentResolver.query(MediaStore.Files.getContentUri("external"), proj,
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})",
+            null, "${MediaStore.Files.FileColumns.DATE_ADDED} DESC")?.use { c ->
+            while (c.moveToNext() && seen.size < 30) c.getString(0)?.let { seen += it }
+        }
+        seen.forEach { b -> out += GAlbum(when (b) { "Camera" -> "Камера"; "Screenshots" -> "Снимки экрана"; "Download" -> "Загрузки"; else -> b }, bucket = b) }
+    } catch (_: Exception) {}
+    return out
+}
+
+/** Последние фото и видео телефона (как лента в «Вложениях» Telegram); album — фильтр по альбому. */
+fun loadRecent(ctx: Context, limit: Int = 300, album: GAlbum? = null): List<GItem> = try {
     val base = MediaStore.Files.getContentUri("external")
     val proj = arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Video.VideoColumns.DURATION)
-    val sel = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
+    var sel = if (album?.videos == true) "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}"
+        else "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
+    album?.bucket?.let { b -> sel += " AND ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = '${b.replace("'", "''")}'" }
+    if (album?.favorites == true && Build.VERSION.SDK_INT >= 30) sel += " AND ${MediaStore.MediaColumns.IS_FAVORITE} = 1"
     val order = "${MediaStore.Files.FileColumns.DATE_ADDED} DESC"
     val cursor = if (Build.VERSION.SDK_INT >= 30) ctx.contentResolver.query(base, proj, Bundle().apply {
         putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, sel)
@@ -115,8 +142,16 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
     val picked = remember { mutableStateListOf<GItem>() }
     var caption by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf("gallery") }
-    LaunchedEffect(allowed, reload) {
-        media = if (demo) GAL.indices.map { GItem(null, false, 0, it) } else if (allowed) withContext(Dispatchers.IO) { loadRecent(ctx) } else emptyList()
+    var albums by remember { mutableStateOf<List<GAlbum>>(emptyList()) }
+    var album by remember { mutableStateOf<GAlbum?>(null) }
+    var albumMenu by remember { mutableStateOf(false) }
+    var camMenu by remember { mutableStateOf(false) }
+    var sendMenu by remember { mutableStateOf(false) }
+    var opts by remember { mutableStateOf(SendOpts()) }
+    val grid = rememberLazyGridState()
+    LaunchedEffect(allowed, reload, album) {
+        media = if (demo) GAL.indices.map { GItem(null, false, 0, it) } else if (allowed) withContext(Dispatchers.IO) { loadRecent(ctx, album = album) } else emptyList()
+        if (allowed && !demo && albums.isEmpty()) albums = withContext(Dispatchers.IO) { loadAlbums(ctx) }
     }
     val openPrep: (List<GItem>, GItem?) -> Unit = { sel, first ->
         val l = if (sel.isEmpty()) listOfNotNull(first) else (listOfNotNull(first?.takeIf { it !in sel }) + sel)
@@ -128,8 +163,21 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
     // шапка как в Telegram: крестик слева, название по центру
     Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(Sg.c.cHigh).clickable { ov.closeSheet() }, contentAlignment = Alignment.Center) { Ic("x", Sg.c.fg, size = 18.dp) }
-        AnimatedContent(when (tab) { "file" -> "Файл"; "tpl" -> "Шаблоны"; else -> if (picked.isEmpty()) "Недавние" else "Выбрано: ${picked.size}" }, Modifier.align(Alignment.Center), label = "ttl") { t ->
-            T(t, body(17f, FontWeight.SemiBold))
+        // по центру: альбом (переключается тут же, без системного окна) или «Выбрано: N» — тап открывает выбранное
+        Box(Modifier.align(Alignment.Center)) {
+            AnimatedContent(when (tab) { "file" -> "Файл"; "tpl" -> "Шаблоны"; else -> if (picked.isEmpty()) (album?.title ?: "Недавние") + if (albums.size > 1) " ▾" else "" else "Выбрано: ${picked.size} ›" },
+                Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+                    if (tab != "gallery") return@clickable
+                    if (picked.isNotEmpty()) openPrep(picked.toList(), null) else if (albums.size > 1) albumMenu = true
+                }.padding(horizontal = 10.dp, vertical = 6.dp), label = "ttl") { t ->
+                T(t, body(17f, FontWeight.SemiBold))
+            }
+            androidx.compose.material3.DropdownMenu(albumMenu, { albumMenu = false }) {
+                albums.forEach { a ->
+                    androidx.compose.material3.DropdownMenuItem(text = { T(if (a == (album ?: albums.first())) "✓ ${a.title}" else a.title, body(15f)) },
+                        onClick = { albumMenu = false; album = a })
+                }
+            }
         }
     }
     val pickFromPhone: (Boolean) -> Unit = { asFiles ->
@@ -165,14 +213,49 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
                 T(t.text, body(15f), maxLines = 3)
             }
         }
-    } else LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxWidth().height(if (allowed && media.isEmpty() && !demo) 130.dp else 330.dp).clip(RoundedCornerShape(16.dp)),
+    } else LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxWidth().height(if (allowed && media.isEmpty() && !demo) 130.dp else 330.dp).clip(RoundedCornerShape(16.dp))
+        // выбор проведением пальца вбок по сетке, как в Telegram: отмечаем всё от первой клетки до текущей
+        .pointerInput(media) {
+            var startIdx = -1; var add = true; var base = emptyList<GItem>()
+            fun at(p: androidx.compose.ui.geometry.Offset): Int? {
+                val hit = grid.layoutInfo.visibleItemsInfo.firstOrNull { i ->
+                    p.x >= i.offset.x && p.x < i.offset.x + i.size.width && p.y >= i.offset.y && p.y < i.offset.y + i.size.height
+                } ?: return null
+                return media.indexOfFirst { it.key == hit.key }.takeIf { it >= 0 }
+            }
+            detectHorizontalDragGestures(
+                onDragStart = { o -> startIdx = at(o) ?: -1; base = picked.toList(); add = startIdx >= 0 && media[startIdx] !in picked },
+                onDragEnd = { startIdx = -1 },
+            ) { change, _ ->
+                if (startIdx < 0) return@detectHorizontalDragGestures
+                val cur = at(change.position) ?: return@detectHorizontalDragGestures
+                val next = base.toMutableList()
+                for (i in minOf(startIdx, cur)..maxOf(startIdx, cur)) {
+                    val g = media[i]
+                    if (add) { if (g !in next && next.size < 10) next += g } else next.remove(g)
+                }
+                if (next != picked.toList()) { picked.clear(); picked.addAll(next) }
+            }
+        },
+        state = grid,
         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         item(key = "cam") {
+            // камера первой клеткой: снять фото или видео
             Box(Modifier.aspectRatio(1f).background(Color(0xFF1C2524)).clickable {
                 if (demo) { repo.toast("В демо камера для фото не открывается"); return@clickable }
-                perms.takePhoto { f -> if (f != null) { ov.closeSheet(); openMediaPrep(ov, convId, listOf(PrepItem(f, f.name, "image/jpeg"))) } }
+                camMenu = true
             }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Ic("camera", Color.White, size = 28.dp); Spacer(Modifier.height(4.dp)); T("Камера", body(12f, FontWeight.Medium), Color.White.copy(alpha = .85f)) }
+                androidx.compose.material3.DropdownMenu(camMenu, { camMenu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { T("Снять фото", body(15f)) }, onClick = {
+                        camMenu = false
+                        perms.takePhoto { f -> if (f != null) { ov.closeSheet(); openMediaPrep(ov, convId, listOf(PrepItem(f, f.name, "image/jpeg"))) } }
+                    })
+                    androidx.compose.material3.DropdownMenuItem(text = { T("Снять видео", body(15f)) }, onClick = {
+                        camMenu = false
+                        perms.takeVideo { f -> if (f != null) { ov.closeSheet(); openMediaPrep(ov, convId, listOf(PrepItem(f, f.name, "video/mp4"))) } }
+                    })
+                }
             }
         }
         if (!allowed) item(key = "ask", span = { GridItemSpan(2) }) {
@@ -222,11 +305,28 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
             }
             Spacer(Modifier.width(8.dp))
+            // как отправить: без сжатия, высокое качество, без группировки (как долгое нажатие в Telegram)
+            Box {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Sg.c.cHigh).clickable { sendMenu = true }, contentAlignment = Alignment.Center) {
+                    Ic(if (opts.hq || !opts.grouped) "sliders" else "more", if (opts.hq || !opts.grouped) Sg.c.primary else Sg.c.fg)
+                }
+                androidx.compose.material3.DropdownMenu(sendMenu, { sendMenu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { T("Отправить без сжатия (файлом)", body(15f)) }, onClick = {
+                        sendMenu = false
+                        val sel = picked.toList(); val cap = caption.trim()
+                        ov.closeSheet()
+                        repo.scope.launch { sendPrepared(repo, ctx, convId, toPrep(ctx, sel), cap, compress = false, files = true, opts = opts.copy(asFiles = true)) }
+                    })
+                    androidx.compose.material3.DropdownMenuItem(text = { T((if (opts.hq) "✓ " else "") + "Высокое качество", body(15f)) }, onClick = { opts = opts.copy(hq = !opts.hq) })
+                    if (picked.size > 1) androidx.compose.material3.DropdownMenuItem(text = { T((if (!opts.grouped) "✓ " else "") + "Без группировки", body(15f)) }, onClick = { opts = opts.copy(grouped = !opts.grouped) })
+                }
+            }
+            Spacer(Modifier.width(8.dp))
             Box {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(Sg.c.primary).clickable {
-                    val sel = picked.toList(); val cap = caption.trim()
+                    val sel = picked.toList(); val cap = caption.trim(); val o = opts
                     ov.closeSheet()
-                    repo.scope.launch { sendPrepared(repo, ctx, convId, toPrep(ctx, sel), cap, compress = true, files = false) }
+                    repo.scope.launch { sendPrepared(repo, ctx, convId, toPrep(ctx, sel), cap, compress = true, files = false, opts = o) }
                 }, contentAlignment = Alignment.Center) { Ic("send", Sg.c.onPrimary) }
                 Box(Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp).size(22.dp).border(2.dp, Sg.c.c, CircleShape).clip(CircleShape).background(Sg.c.teal), contentAlignment = Alignment.Center) {
                     T(picked.size.toString(), body(11f, FontWeight.Bold), Sg.c.onTeal)

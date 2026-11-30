@@ -34,6 +34,9 @@ class MainActivity : ComponentActivity(), Permissions {
     private var pickManyDone: ((List<Uri>) -> Unit)? = null
     private var photoFile: java.io.File? = null
     private var photoDone: ((java.io.File?) -> Unit)? = null
+    private val videoLauncher = registerForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+        val f = photoFile?.takeIf { ok && it.length() > 0 }; photoDone?.invoke(f); photoDone = null
+    }
     private val photoLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = photoFile?.takeIf { ok && it.length() > 0 }; photoDone?.invoke(f); photoDone = null
     }
@@ -123,6 +126,16 @@ class MainActivity : ComponentActivity(), Permissions {
             val f = java.io.File(cacheDir, "photo-${System.currentTimeMillis()}.jpg")
             photoFile = f; photoDone = done
             try { photoLauncher.launch(androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)) }
+            catch (_: Exception) { photoDone = null; repo.toast("Не нашли приложение камеры"); done(null) }
+        }
+    }
+    /** Видео камерой телефона (первая клетка сетки вложений, как в Telegram). */
+    override fun takeVideo(done: (java.io.File?) -> Unit) {
+        ask(arrayOf(Manifest.permission.CAMERA)) { ok ->
+            if (!ok) { repo.toast("Без доступа к камере снять видео не получится"); if (isBlocked(Manifest.permission.CAMERA)) openSettings(); done(null); return@ask }
+            val f = java.io.File(cacheDir, "video-${System.currentTimeMillis()}.mp4")
+            photoFile = f; photoDone = done
+            try { videoLauncher.launch(androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)) }
             catch (_: Exception) { photoDone = null; repo.toast("Не нашли приложение камеры"); done(null) }
         }
     }
