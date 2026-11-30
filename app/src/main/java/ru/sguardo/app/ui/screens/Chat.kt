@@ -166,7 +166,8 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
     LaunchedEffect(id) { repo.markRead(id); repo.loadHistory(id); repo.loadScheduled(id) }
     var firstScroll by remember(id) { mutableStateOf(true) }
     LaunchedEffect(msgs.size) {
-        if (msgs.isNotEmpty()) { if (firstScroll) list.scrollToItem(0) else if (list.firstVisibleItemIndex < 3) list.animateScrollToItem(0) }
+        // своё новое сообщение — всегда вниз; чужое — если и так были внизу
+        if (msgs.isNotEmpty()) { if (firstScroll) list.scrollToItem(0) else if (msgs.last().isOut || list.firstVisibleItemIndex < 3) list.animateScrollToItem(0) }
         firstScroll = false; repo.markRead(id)
     }
     // старые сообщения при прокрутке вверх
