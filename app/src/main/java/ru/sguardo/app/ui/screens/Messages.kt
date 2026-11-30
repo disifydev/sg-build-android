@@ -140,7 +140,7 @@ fun MessagesScreen() {
         var cs = live
         if (ui.mf == "unread") cs = cs.filter { it.unread > 0 }
         if (ui.mf == "wait") cs = cs.filter { it.last?.isOut == false }
-        if (ui.net != "all") cs = cs.filter { it.network == ui.net }
+        if (ui.net != "all") cs = cs.filter { netMatches(ui.net, it, st.channels) }
         if (ui.fold != "all") cs = cs.filter { repo.contact(it.contactId)?.folderId == ui.fold }
         if (ui.mkls != "all") cs = cs.filter { repo.contact(it.contactId)?.inKls(ui.mkls) == true }
         if (q.isNotEmpty()) cs = cs.filter { (repo.nameOfConv(it) + " " + lastText(it)).lowercase().contains(q) }
@@ -362,6 +362,16 @@ private fun ChatsOverflow() {
 }
 
 /** «Все аккаунты», «Все папки» и «Все классы» под переключателем (M3 filter chips с меню). */
+/** Фильтр списка: сеть (telegram) или один аккаунт «ch:<id>»; отключённый аккаунт не прячет все чаты. */
+fun netMatches(net: String, c: ru.sguardo.app.data.Conversation, channels: List<ru.sguardo.app.data.Channel>): Boolean {
+    if (net == "all") return true
+    if (net.startsWith("ch:")) {
+        val id = net.removePrefix("ch:")
+        return channels.none { it.id == id } || c.channelId == id
+    }
+    return c.network == net
+}
+
 @Composable
 private fun FilterChips() {
     val repo = LocalRepo.current; val ui = LocalUi.current; val nav = LocalNav.current
@@ -375,12 +385,22 @@ private fun FilterChips() {
     val fo = st.folders.firstOrNull { it.id == ui.fold }
     HScroll {
         Box {
-            Chip(if (ui.net == "all") "Все аккаунты" else Nets.name(ui.net), on = ui.net != "all", trailingIcon = "chevD",
-                leading = if (ui.net != "all") { { NetDot(ui.net, 18.dp) } } else null) { netOpen = true }
+            // фильтр: сеть или один аккаунт «ch:<id>» (у Ксении два Telegram — переключение между ними)
+            val selCh = if (ui.net.startsWith("ch:")) st.channels.firstOrNull { it.id == ui.net.removePrefix("ch:") } else null
+            val chipNet = selCh?.type ?: ui.net
+            Chip(if (ui.net == "all") "Все аккаунты" else selCh?.name ?: Nets.name(ui.net), on = ui.net != "all", trailingIcon = "chevD",
+                leading = if (ui.net != "all") { { NetDot(chipNet, 18.dp) } } else null) { netOpen = true }
             DropdownMenu(netOpen, { netOpen = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
                 MenuItem("Все аккаунты", "link", checked = ui.net == "all") { ui.net = "all"; netOpen = false }
                 HorizontalDivider(color = Sg.c.ov, modifier = Modifier.padding(vertical = 8.dp))
-                nets.forEach { n -> MenuItem(Nets.name(n), null, checked = ui.net == n, lead = { NetDot(n, 24.dp) }) { ui.net = n; netOpen = false } }
+                nets.forEach { n ->
+                    val used = st.conversations.filter { it.network == n }.mapNotNull { it.channelId }.toSet()
+                    val accs = st.channels.filter { it.id in used }
+                    MenuItem(if (accs.size > 1) Nets.name(n) + " · все" else Nets.name(n), null, checked = ui.net == n, lead = { NetDot(n, 24.dp) }) { ui.net = n; netOpen = false }
+                    if (accs.size > 1) accs.forEach { ch ->
+                        MenuItem(ch.name.ifBlank { Nets.name(n) }, null, checked = ui.net == "ch:${ch.id}", lead = { NetDot(n, 18.dp) }) { ui.net = "ch:${ch.id}"; netOpen = false }
+                    }
+                }
             }
         }
         Box {
