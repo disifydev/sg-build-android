@@ -19,7 +19,6 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -159,13 +158,22 @@ class Api(context: Context) {
         throw ApiError(0, "Сервер ответил непонятно, обновите приложение")
     }
 
+    /** Большие файлы: запись без спешки (видео до 150 МБ на мобильной сети). */
+    private val uploadClient: OkHttpClient = client.newBuilder().writeTimeout(15, TimeUnit.MINUTES).readTimeout(2, TimeUnit.MINUTES).build()
+
+    /**
+     * Загрузка файла. С 01.12.2026 файл уходит сам телом запроса (без формы): сервер пишет его на диск потоком, до 150 МБ.
+     * Имя — в X-File-Name (как encodeURIComponent).
+     */
     suspend fun upload(file: File, name: String, mime: String): Attachment = withContext(Dispatchers.IO) {
-        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("name", name)
-            .addFormDataPart("file", name, file.asRequestBody(mime.toMediaType()))
+        if (file.length() > 150L * 1024 * 1024) throw ApiError(413, "Файл больше 150 МБ: так много мессенджеры не принимают")
+        val encoded = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+        val req = Request.Builder().url(url("/api/files/upload/"))
+            .header("Accept", "application/json")
+            .header("X-File-Name", encoded)
+            .post(file.asRequestBody(mime.toMediaType()))
             .build()
-        val req = Request.Builder().url(url("/api/files/upload/")).post(body).build()
-        client.newCall(req).await().use { r ->
+        uploadClient.newCall(req).await().use { r ->
             val text = r.body?.string().orEmpty()
             if (r.code >= 400) throw ApiError(r.code, errorText(text, r.code))
             decode<UploadResponse>(text).attachment

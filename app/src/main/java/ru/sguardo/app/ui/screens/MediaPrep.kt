@@ -233,8 +233,17 @@ private fun MediaPrep(convId: String, initial: List<PrepItem>, files: Boolean, i
 }
 
 /** Отправка подготовленного: подпись у первого, фото по желанию сжимаются. */
-suspend fun sendPrepared(repo: Repo, ctx: Context, convId: String, list: List<PrepItem>, cap: String, compress: Boolean, files: Boolean) {
-    if (list.isEmpty()) { repo.toast("Не получилось прочитать файл"); return }
+suspend fun sendPrepared(repo: Repo, ctx: Context, convId: String, list0: List<PrepItem>, cap: String, compress: Boolean, files: Boolean) {
+    if (list0.isEmpty()) { repo.toast("Не получилось прочитать файл"); return }
+    // видео сжимаем всегда (кроме «файлом»): несжатое длинное видео не пролезает в предел сервера и грузится вечность
+    val list = if (files || list0.none { it.isVideo && it.file != null }) list0 else {
+        withContext(Dispatchers.Main) { repo.toast("Готовлю видео к отправке…") }
+        list0.map { it ->
+            val src = it.file
+            if (!it.isVideo || src == null) it
+            else VideoCompress.compress(ctx, src)?.let { out -> PrepItem(out, it.name.substringBeforeLast('.') + ".mp4", "video/mp4") } ?: it
+        }
+    }
     // 2–10 фото и видео — одним альбомом (в Telegram приходит альбомом, а не пачкой сообщений)
     if (!files && list.size >= 2 && list.all { it.isImage || it.isVideo }) {
         list.chunked(10).forEachIndexed { ci, chunk ->
