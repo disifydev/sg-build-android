@@ -290,17 +290,20 @@ fun Composer(
                             awaitEachGesture { awaitFirstDown(); val up = waitForUpOrCancellation(); if (up != null) onSend() }
                         } else awaitEachGesture {
                             val down = awaitFirstDown()
-                            val upEarly = withTimeoutOrNull(150) { waitForUpOrCancellation() }
-                            if (upEarly != null) {
+                            // короткое нажатие (меньше 0,22 с) — смена голосовое/кружок; удержание пишет с первого касания, как в Telegram
+                            val toggle: () -> Unit = {
                                 circleMode = !circleMode
                                 val c = circleMode
                                 // доступ спрашиваем сразу, чтобы удержание потом сразу писало
                                 if (!hasMedia(c, perms)) askMedia(c, perms, ov, repo)
                                 else repo.toast(if (c) "Кружок: удерживайте, чтобы записать" else "Голосовое: удерживайте, чтобы записать")
-                                return@awaitEachGesture
                             }
-                            if (circleMode && !hasAnyCamera(ctxC)) { repo.toast("На этом устройстве нет камеры, кружок записать нельзя. Голосовое доступно: нажмите на кнопку ещё раз"); return@awaitEachGesture }
-                            if (!hasMedia(circleMode, perms)) { askMedia(circleMode, perms, ov, repo); return@awaitEachGesture }
+                            if ((circleMode && !hasAnyCamera(ctxC)) || !hasMedia(circleMode, perms)) {
+                                val upEarly = withTimeoutOrNull(220) { waitForUpOrCancellation() }
+                                if (upEarly != null) { toggle(); return@awaitEachGesture }
+                                if (circleMode && !hasAnyCamera(ctxC)) { repo.toast("На этом устройстве нет камеры, кружок записать нельзя. Голосовое доступно: нажмите на кнопку ещё раз"); return@awaitEachGesture }
+                                askMedia(circleMode, perms, ov, repo); return@awaitEachGesture
+                            }
                             val r = RecState(circleMode, System.currentTimeMillis())
                             rec.value = r
                             val sx = down.position.x; val sy = down.position.y
@@ -316,7 +319,10 @@ fun Composer(
                                 }
                                 ch.consume()
                             }
-                            if (!r.locked && !r.cancelled) onRecDone(r, true)
+                            if (!r.locked && !r.cancelled) {
+                                if (System.currentTimeMillis() - r.started < 220) { r.cancelled = true; onRecDone(r, false); toggle() }
+                                else onRecDone(r, true)
+                            }
                         }
                     }, contentAlignment = Alignment.Center) {
                     AnimatedContent(if (has) (if (editing) "check" else "send") else if (circleMode) "vcirc" else "mic", transitionSpec = {
@@ -430,7 +436,8 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
                         }
                     }
                 }
-                if (r.flash) cam.torch(true)
+                // фонарик — только у основной камеры; у фронтальной светит экран
+                cam.torch(r.flash && r.back)
             } catch (e: Exception) { onFail("Камера не запустилась: ${e.message ?: "занята другим приложением"}") }
         }, ContextCompat.getMainExecutor(ctx))
         onDispose { }
@@ -446,7 +453,16 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
     }
     // фон: размытый чат (Android 12+) под полупрозрачным затемнением; при вспышке — светлый экран, как в Telegram
     val dimA = if (Build.VERSION.SDK_INT >= 31) .55f else .86f
-    Box(Modifier.fillMaxSize().background(if (r.flash) Color(0xF2FFFAF0) else Color(0xFF060C0C).copy(alpha = dimA * appear.value.coerceIn(0f, 1f))).clickable(enabled = false) {}) {
+    val screenFlash = r.flash && !r.back
+    // вспышка фронтальной: белый экран и полная яркость; перевернули на основную — экран гаснет, светит фонарик
+    val act = remember { ctx.findActivity() }
+    DisposableEffect(screenFlash) {
+        val w = act?.window
+        val lp = w?.attributes
+        if (lp != null) { lp.screenBrightness = if (screenFlash) 1f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE; w.attributes = lp }
+        onDispose { val l2 = w?.attributes; if (l2 != null) { l2.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE; w.attributes = l2 } }
+    }
+    Box(Modifier.fillMaxSize().background(if (screenFlash) Color(0xF2FFFAF0) else Color(0xFF060C0C).copy(alpha = dimA * appear.value.coerceIn(0f, 1f))).clickable(enabled = false) {}) {
         val t = r.elapsed(now) / 1000f
         Column(Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(top = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(282.dp), contentAlignment = Alignment.Center) {
@@ -456,7 +472,7 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
                     scaleX = (.12f + .88f * a) * (1 - flip.value); scaleY = .12f + .88f * a
                     translationX = (1 - a) * 150.dp.toPx(); translationY = (1 - a) * 520.dp.toPx(); alpha = a.coerceIn(0f, 1f)
                 }
-                    .let { if (r.flash) it.drawBehind { drawCircle(Color.White.copy(alpha = .95f), size.minDimension / 2 + 16.dp.toPx()) } else it }
+                    .let { if (screenFlash) it.drawBehind { drawCircle(Color.White.copy(alpha = .95f), size.minDimension / 2 + 16.dp.toPx()) } else it }
                     .clip(CircleShape)) {
                     if (demo) DemoCam(r.back, Modifier.fillMaxSize())
                     else {
@@ -484,7 +500,7 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
             }
             Spacer(Modifier.height(18.dp))
             if (!r.locked) T("Вверх — запись без рук", body(13.5f),
-                if (r.flash) Color(0xFF14211F) else Color.White.copy(alpha = .75f), modifier = Modifier.padding(horizontal = 30.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
+                if (screenFlash) Color(0xFF14211F) else Color.White.copy(alpha = .75f), modifier = Modifier.padding(horizontal = 30.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
         }
         // низ как в Telegram: смена камеры и вспышка слева над полосой, полоса с таймером и «Отмена», большая кнопка справа
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
@@ -495,7 +511,7 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
                         if (!cam.both) { repoToast(ctx, "Вторая камера не найдена"); return@CamBtn }
                         scope.launch { flip.animateTo(1f, tween(170)); r.back = !r.back; flip.animateTo(0f, tween(260)) }
                     }
-                    CamBtn("bolt", r.flash) { r.flash = !r.flash; cam.torch(r.flash) }
+                    CamBtn("bolt", r.flash) { r.flash = !r.flash; cam.torch(r.flash && r.back) }
                 }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(28.dp)).background(Sg.c.cHigh)) { RecUi(r, onCancel) }
