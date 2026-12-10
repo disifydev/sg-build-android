@@ -1,0 +1,23 @@
+# Проверка доступа сервисного аккаунта к Google Play: открывает правку, показывает треки и удаляет правку.
+# Ничего не публикует. Выкладка AAB — в build.yml (Run workflow → play: true, track).
+name: play-check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - run: pip install --quiet "pyjwt[crypto]"
+      - name: Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 tools/play_upload.py check

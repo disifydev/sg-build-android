@@ -4,6 +4,24 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      play:
+        description: "Выложить подписанный AAB в Google Play (после проверки на эмуляторе)"
+        type: boolean
+        default: false
+      track:
+        description: "Трек Google Play"
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+      release_status:
+        description: "completed — сразу тестерам/в магазин, draft — черновик в Play Console"
+        type: choice
+        options: [completed, draft]
+        default: completed
+      notes:
+        description: "Что нового (ru-RU), необязательно"
+        required: false
 
 permissions:
   contents: write
@@ -150,3 +168,14 @@ jobs:
           name: release-smoke
           path: smoke
           if-no-files-found: ignore
+
+      - name: Выкладка в Google Play
+        if: github.event_name == 'workflow_dispatch' && inputs.play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ inputs.track }}
+          STATUS: ${{ inputs.release_status }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          pip install --quiet "pyjwt[crypto]"
+          python3 tools/play_upload.py upload app/build/outputs/bundle/release/*.aab "$TRACK" "$STATUS" "$NOTES"
