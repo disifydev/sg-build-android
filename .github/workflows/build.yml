@@ -1,3 +1,4 @@
+# Репозиторий публичный: APK, AAB и любые артефакты сборки не выкладываются, снимки уходят только в ветку shots.
 name: build
 
 on:
@@ -60,38 +61,6 @@ jobs:
           pip install --quiet pillow
           python3 tools/store_assets.py app/screenshots/play
 
-      - name: Промо-кадры в артефакты
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: play-screens
-          path: app/screenshots/play
-          if-no-files-found: warn
-
-      - name: APK в артефакты
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sguardo-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: warn
-
-      - name: Снимки в артефакты
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: app/screenshots
-          if-no-files-found: warn
-
-      - name: Отчёт тестов
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-report
-          path: app/build/reports/tests
-          if-no-files-found: ignore
-
       - name: Снимки в ветку shots
         if: always()
         env:
@@ -139,13 +108,6 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
 
-      - name: AAB в артефакты
-        uses: actions/upload-artifact@v4
-        with:
-          name: sguardo-release-aab
-          path: app/build/outputs/bundle/release/*.aab
-          if-no-files-found: error
-
       - name: KVM для эмулятора
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -160,14 +122,6 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: mkdir -p smoke && bash tools/smoke.sh
-
-      - name: Снимки и лог проверки
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-smoke
-          path: smoke
-          if-no-files-found: ignore
 
       - name: Выкладка в Google Play
         if: github.event_name == 'workflow_dispatch' && inputs.play
