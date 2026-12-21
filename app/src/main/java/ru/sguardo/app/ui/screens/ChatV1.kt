@@ -130,7 +130,7 @@ fun ChatScrimV1(top: Boolean, height: Dp, modifier: Modifier = Modifier) {
 /** Шапка: три капсулы 44 — назад, имя и статус ровно по центру (maxWidth 204), аватар с логотипом сети. В режиме выбора — «Выбрано: N». */
 @Composable
 fun ChatHeaderV1(name: String, status: String, statusAccent: Boolean, network: String, selectCount: Int?, onBack: () -> Unit, onTitle: () -> Unit, onAvatar: () -> Unit,
-                 menu: @Composable () -> Unit = {}) {
+                 menu: @Composable () -> Unit = {}, avatar: String? = null) {
     Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 6.dp).height(44.dp)) {
         Box(Modifier.align(Alignment.CenterStart).size(44.dp).glassV1(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
             Ic(if (selectCount != null) "x" else "chevL", CP.text, size = 22.dp)
@@ -146,7 +146,7 @@ fun ChatHeaderV1(name: String, status: String, statusAccent: Boolean, network: S
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             if (selectCount == null) {
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onAvatar)) { Avatar(name, 44.dp, network, ring = Color.Transparent) }
+                Box(Modifier.size(44.dp).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onAvatar)) { Avatar(name, 44.dp, network, ring = CP.glass, url = avatar) }
             }
             menu()
         }
@@ -310,7 +310,7 @@ private fun ColumnScope.ForwardSheetV1(repo: Repo, fromConv: String, ids: List<S
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { picked = if (on) picked - c.id else picked + c.id }.padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Box {
-                            Avatar(repo.nameOfConv(c), 60.dp, if (on) null else c.network, ring = Color.Transparent)
+                            Avatar(repo.nameOfConv(c), 60.dp, if (on) null else c.network, ring = Color.Transparent, url = repo.contact(c.contactId)?.avatar)
                             if (on) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape).background(CP.accent).border(2.dp, CP.glass, CircleShape), contentAlignment = Alignment.Center) {
                                 Ic("check", if (Sg.c.dark) Color.Black else Color.White, size = 12.dp)
                             }

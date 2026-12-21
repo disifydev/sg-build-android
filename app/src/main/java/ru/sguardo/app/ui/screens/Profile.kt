@@ -130,7 +130,7 @@ fun ProfileScreen(id: String) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val s = remember { Animatable(.4f) }
                 LaunchedEffect(Unit) { s.animateTo(1f, spring(dampingRatio = .55f, stiffness = 300f)) }
-                Avatar(if (!inBook && c?.phone != null && c.name == c.phone) c.phone else name, 104.dp, conv.network, modifier = Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value })
+                Avatar(if (!inBook && c?.phone != null && c.name == c.phone) c.phone else name, 104.dp, conv.network, url = c?.avatar, modifier = Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value })
                 VGap(14.dp)
                 T(name, body(24f, FontWeight.Medium).copy(lineHeight = 32.sp_()), align = TextAlign.Center)
                 VGap(2.dp)

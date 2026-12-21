@@ -141,7 +141,7 @@ fun HomeScreen() {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Sg.c.cLow).clickable {
                     if (cv != null) nav.chat(cv.id) else nav.go("clients")
                 }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(repo.nameOf(c), 40.dp, ring = Sg.c.cLow)
+                    Avatar(repo.nameOf(c), 40.dp, ring = Sg.c.cLow, url = c?.avatar)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

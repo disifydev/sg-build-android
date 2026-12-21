@@ -196,7 +196,7 @@ fun ColumnScope.LessonEditSheet(day: LocalDate, l: Lesson?, convId: String?) {
         Column(Modifier.padding(top = 4.dp)) {
             found.forEach { c ->
                 Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).clickable { conv = c.id; who = repo.nameOfConv(c) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ru.sguardo.app.ui.Avatar(repo.nameOfConv(c), 28.dp, ring = Sg.c.cLow); Spacer(Modifier.width(10.dp)); T(repo.nameOfConv(c), body(14.5f), maxLines = 1)
+                    ru.sguardo.app.ui.Avatar(repo.nameOfConv(c), 28.dp, ring = Sg.c.cLow, url = repo.contact(c.contactId)?.avatar); Spacer(Modifier.width(10.dp)); T(repo.nameOfConv(c), body(14.5f), maxLines = 1)
                 }
             }
         }

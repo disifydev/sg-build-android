@@ -340,7 +340,7 @@ fun VoiceRow(m: Message, out: Boolean, fg: Color, meta: @Composable () -> Unit =
     var playing by remember { mutableStateOf(false) }
     var pos by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    val player = remember { mutableStateOf<MediaPlayer?>(null) }
+    val player = remember { mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null) }
     val hub = LocalPlayer.current
     DisposableEffect(Unit) { onDispose { player.value?.release(); hub.release(m.id) } }
     // включили другое голосовое или кружок — это ставим на паузу
@@ -348,7 +348,7 @@ fun VoiceRow(m: Message, out: Boolean, fg: Color, meta: @Composable () -> Unit =
     LaunchedEffect(playing) {
         while (playing) {
             val p = player.value
-            if (p != null) { pos = p.currentPosition / 1000f; if (!p.isPlaying && pos > 0 && p.currentPosition >= p.duration - 50) { playing = false; pos = 0f } }
+            if (p != null) { pos = p.currentPosition / 1000f }
             else { pos += .1f; if (pos >= len) { playing = false; pos = 0f; hub.release(m.id) } }
             delay(100)
         }
@@ -368,23 +368,28 @@ fun VoiceRow(m: Message, out: Boolean, fg: Color, meta: @Composable () -> Unit =
                 val url = imageUrl(repo, m.att)
                 if (url != null && (!repo.demo.value || url.startsWith("file:"))) {
                     if (player.value == null) {
-                        val mp = MediaPlayer()
+                        // ExoPlayer: играет ogg/opus из Telegram на любом Android, кука сессии идёт через наш клиент (только своему серверу)
                         try {
-                            val headers = if (repo.api.isOwn(url)) mapOf("Cookie" to repo.api.cookies.loadForRequest(repo.api.url("/")).joinToString("; ") { "${it.name}=${it.value}" }) else emptyMap()
-                            mp.setDataSource(ctx, Uri.parse(url), headers)
-                            mp.setOnPreparedListener { it.start(); playing = true }
-                            mp.setOnCompletionListener { playing = false; pos = 0f; hub.release(m.id) }
-                            mp.setOnErrorListener { _, _, _ -> playing = false; repo.toast("Не получилось воспроизвести голосовое"); true }
-                            mp.prepareAsync(); player.value = mp
+                            val src = if (url.startsWith("file:") || !repo.api.isOwn(url)) androidx.media3.datasource.DefaultDataSource.Factory(ctx, androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(repo.api.foreignClient))
+                                else androidx.media3.datasource.DefaultDataSource.Factory(ctx, androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(repo.api.client))
+                            val ep = androidx.media3.exoplayer.ExoPlayer.Builder(ctx).setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(src)).build()
+                            ep.addListener(object : androidx.media3.common.Player.Listener {
+                                override fun onPlaybackStateChanged(state: Int) {
+                                    if (state == androidx.media3.common.Player.STATE_ENDED) { playing = false; pos = 0f; ep.pause(); ep.seekTo(0); hub.release(m.id) }
+                                }
+                                override fun onPlayerError(error: androidx.media3.common.PlaybackException) { playing = false; repo.toast("Не получилось воспроизвести голосовое") }
+                            })
+                            ep.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); ep.prepare(); ep.play()
+                            player.value = ep; playing = true
                         } catch (_: Exception) { repo.toast("Не получилось включить голосовое") }
-                    } else { player.value?.start(); playing = true }
+                    } else { player.value?.play(); playing = true }
                 } else playing = true
             }, contentAlignment = Alignment.Center) { Ic(if (playing) "pause" else "play", if (out) chatOut() else Sg.c.onTeal, size = 18.dp) }
             Spacer(Modifier.width(10.dp))
-            Column {
+            // ширина волны зависит от длительности, как в Telegram; колонка ровно по волне и кнопке →A, без пустоты справа
+            val waveW = (110 + len.coerceAtMost(60) * 2).coerceAtMost(200)
+            Column(Modifier.width((waveW + 38).dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // ширина волны зависит от длительности, как в Telegram
-                    val waveW = (110 + len.coerceAtMost(60) * 2).coerceAtMost(200)
                     Row(Modifier.width(waveW.dp).height(24.dp), horizontalArrangement = Arrangement.spacedBy(1.5.dp), verticalAlignment = Alignment.CenterVertically) {
                         val n = waveW / 5
                         repeat(n) { k ->
@@ -408,7 +413,7 @@ fun VoiceRow(m: Message, out: Boolean, fg: Color, meta: @Composable () -> Unit =
                     }
                 }
                 Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     T(if (playing || pos > 0) Fmt.dur(pos.toInt()) else Fmt.dur(len), body(11.5f), fg.copy(alpha = .75f))
                     Spacer(Modifier.weight(1f))
                     meta()

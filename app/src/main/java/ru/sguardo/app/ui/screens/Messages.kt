@@ -59,6 +59,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -241,7 +243,7 @@ fun MessagesScreen() {
         val lift by animateDpAsState(if (ru.sguardo.app.ui.Snack.shown) 64.dp else 0.dp, tween(250, easing = EaseM3), label = "fab")
         androidx.compose.animation.AnimatedVisibility(!ui.selMode && !searchOpen, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 32.dp).offset(y = -lift),
             enter = scaleIn(tween(200)) + fadeIn(tween(200)), exit = androidx.compose.animation.scaleOut(tween(150)) + androidx.compose.animation.fadeOut(tween(150))) {
-            Box(Modifier.size(56.dp).shadowCompat(3.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Sg.c.pc).clickable { ov.openSheet { NewMessageSheet() } },
+            Box(Modifier.size(56.dp).shadowCompat(3.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Sg.c.pc).semantics { contentDescription = "Новое сообщение" }.clickable { ov.openSheet { NewMessageSheet() } },
                 contentAlignment = Alignment.Center) { Ic("edit", Sg.c.onPc, size = 24.dp) }
         }
     }
@@ -260,7 +262,7 @@ fun androidx.compose.foundation.layout.ColumnScope.NewMessageSheet() {
     if (l.isEmpty()) T("Никого не нашли", body(15f), Sg.c.muted, modifier = Modifier.padding(vertical = 16.dp))
     l.forEach { c ->
         Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).clickable { ov.closeSheet(); nav.chat(c.id) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(repo.nameOfConv(c), 44.dp, c.network, ring = Sg.c.cLow)
+            Avatar(repo.nameOfConv(c), 44.dp, c.network, ring = Sg.c.cLow, url = repo.contact(c.contactId)?.avatar)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 T(repo.nameOfConv(c), body(16f, FontWeight.Medium), maxLines = 1)
@@ -525,7 +527,7 @@ fun ChatRow(c: Conversation, archived: Boolean, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
-                Avatar(if (contact?.phone != null && !fromBook && name == contact.phone) contact.phone else name, 56.dp, c.network, ring = selBg)
+                Avatar(if (contact?.phone != null && !fromBook && name == contact.phone) contact.phone else name, 56.dp, c.network, ring = selBg, url = contact?.avatar)
                 // отметка выбранного чата
                 androidx.compose.animation.AnimatedVisibility(selected, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp),
                     enter = scaleIn(spring(dampingRatio = .6f, stiffness = 600f)), exit = androidx.compose.animation.scaleOut(tween(120))) {
@@ -609,7 +611,7 @@ fun ChatPreview(convId: String, close: () -> Unit) {
                 Column(Modifier.fillMaxWidth().height(318.dp).shadowCompat(20.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Sg.c.surface)
                     .clickable { close(); nav.chat(convId) }) {
                     Row(Modifier.fillMaxWidth().background(Sg.c.c).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(repo.nameOf(contact), 40.dp, c.network, ring = Sg.c.c)
+                        Avatar(repo.nameOf(contact), 40.dp, c.network, ring = Sg.c.c, url = contact?.avatar)
                         Spacer(Modifier.width(10.dp))
                         Column {
                             T(repo.nameOf(contact), body(15f, FontWeight.SemiBold), maxLines = 1)

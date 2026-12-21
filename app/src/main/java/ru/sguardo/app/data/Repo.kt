@@ -122,12 +122,21 @@ class Repo private constructor(val ctx: Context) {
     }
 
     // ---------- запуск ----------
+    private suspend fun meWithRetry(): User? {
+        var n = 0
+        while (true) {
+            try { return api.get<MeResponse>("/api/auth/me/").user }
+            catch (e: java.io.IOException) { if (++n >= 3) throw e; delay(1500L * n) }
+        }
+    }
+
     fun bootstrap() {
         if (demo.value) return
         scope.launch {
             if (!api.cookies.hasSession()) { phase.value = Phase.Login; return@launch }
             try {
-                user.value = api.get<MeResponse>("/api/auth/me/").user
+                // первый запрос после запуска: при плохой сети повторяем, а не сразу показываем ошибку
+                user.value = meWithRetry()
                 phase.value = Phase.Ready
                 registerPushIfPossible()
                 reload(force = true)
@@ -205,7 +214,7 @@ class Repo private constructor(val ctx: Context) {
     fun nextId(p: String) = "$p${++demoSeq}"
 
     // ---------- данные ----------
-    suspend fun reload(force: Boolean = false) {
+    suspend fun reload(force: Boolean = false, attempt: Int = 0) {
         if (demo.value) return
         if (state.value.contacts.isEmpty() && state.value.conversations.isEmpty()) load.value = Load.Loading
         try {
@@ -228,8 +237,12 @@ class Repo private constructor(val ctx: Context) {
             load.value = Load.Ok; loadError.value = null
         } catch (e: ApiError) {
             if (e.status == 401) { logout(); return }
+            // сервер ответил ошибкой 5xx при первом запуске: пробуем ещё пару раз, прежде чем показать ошибку
+            if (e.status >= 500 && state.value.conversations.isEmpty() && attempt < 3) { delay(1500L * (attempt + 1)); return reload(force, attempt + 1) }
             loadError.value = e.message; if (state.value.conversations.isEmpty()) load.value = Load.Error
         } catch (e: Exception) {
+            // плохая сеть сразу после входа: не пугаем ошибкой с первой попытки, тихо повторяем
+            if (state.value.conversations.isEmpty() && attempt < 3) { delay(1500L * (attempt + 1)); return reload(force, attempt + 1) }
             loadError.value = friendly(e); if (state.value.conversations.isEmpty()) load.value = Load.Error
         }
     }

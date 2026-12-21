@@ -104,11 +104,14 @@ fun initials(name: String) = name.split(Regex("\\s+")).mapNotNull { w -> w.first
 
 /** Аватар: инициалы на пастельном круге, значок сети в углу (как .av и .nb). */
 @Composable
-fun Avatar(name: String, size: Dp, net: String? = null, color: Color? = null, modifier: Modifier = Modifier, ring: Color = Sg.c.surface) {
+fun Avatar(name: String, size: Dp, net: String? = null, color: Color? = null, modifier: Modifier = Modifier, ring: Color = Sg.c.surface, url: String? = null) {
     Box(modifier.size(size)) {
         Box(Modifier.size(size).clip(CircleShape).background(color ?: colFor(name)), contentAlignment = Alignment.Center) {
             if (name.startsWith("+")) Ic("user", Color(0xFF14211F), size = size * 0.36f)
             else Text(initials(name), color = Color(0xFF2B2722), fontFamily = ru.sguardo.app.ui.theme.Roboto, fontWeight = FontWeight.Medium, fontSize = (size.value * 0.36f).sp)
+            // фото из мессенджера поверх инициалов: пока грузится или если не загрузилось, видны инициалы
+            val full = if (url.isNullOrBlank()) null else LocalRepo.current.api.media(url)
+            if (full != null) coil.compose.AsyncImage(full, null, Modifier.size(size).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         }
         if (net != null) {
             val b = if (size >= 90.dp) 30.dp else 19.dp

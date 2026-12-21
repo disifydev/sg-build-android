@@ -177,7 +177,7 @@ private fun PayRow(d: Deal, just: Boolean, onPaid: () -> Unit) {
                 buttons = listOf(ru.sguardo.app.ui.DialogBtn("Удалить", danger = true) { repo.act(obj("type" to "removeDeal", "id" to d.id), "Оплата удалена") })))
         }.padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Avatar(repo.nameOf(c), 40.dp, ring = Sg.c.cLow)
+        Avatar(repo.nameOf(c), 40.dp, ring = Sg.c.cLow, url = c?.avatar)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             T(repo.nameOf(c), body(15.5f, FontWeight.SemiBold), maxLines = 1)
@@ -226,7 +226,7 @@ fun ColumnScope.PaySheet(contactId: String?, status: String, title: String = "Н
         Column(Modifier.padding(top = 4.dp)) {
             found.forEach { c ->
                 Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).clickable { picked = c.id; q = repo.nameOf(c) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(repo.nameOf(c), 28.dp, ring = Sg.c.cLow); Spacer(Modifier.width(10.dp)); T(repo.nameOf(c), body(14.5f), maxLines = 1)
+                    Avatar(repo.nameOf(c), 28.dp, ring = Sg.c.cLow, url = c.avatar); Spacer(Modifier.width(10.dp)); T(repo.nameOf(c), body(14.5f), maxLines = 1)
                 }
             }
             if (found.isEmpty()) T("Такого клиента нет. Сначала добавьте его во вкладке «Клиенты»", body(12.5f), Sg.c.muted, modifier = Modifier.padding(6.dp))

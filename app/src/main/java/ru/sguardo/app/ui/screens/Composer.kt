@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -269,9 +270,9 @@ fun Composer(
                     // ответ или правка — внутри поля, как в Telegram
                     Column {
                     if (bar != null) Box(Modifier.padding(start = 6.dp, end = 4.dp, top = 6.dp)) { bar() }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.Bottom) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.Bottom) {
                         SmallBtn("quickr", onTplToggle, "Быстрые ответы", tint = if (showTpl) Sg.c.primary else Sg.c.muted)
-                        Box(Modifier.weight(1f).padding(start = 4.dp, top = 13.dp, bottom = 13.dp)) {
+                        Box(Modifier.weight(1f).padding(start = 4.dp, top = 9.dp, bottom = 9.dp)) {
                             if (text.value.isEmpty()) T("Сообщение", body(16f), Sg.c.muted.copy(alpha = .8f))
                             BasicTextField(text.value, { text.value = it; repo.saveDraft(convId, it) }, textStyle = body(16f).copy(color = Sg.c.fg, lineHeight = 22.sp), maxLines = 6,
                                 cursorBrush = SolidColor(Sg.c.primary), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
@@ -307,6 +308,10 @@ fun Composer(
                                 if (circleMode && !hasAnyCamera(ctxC)) { repo.toast("На этом устройстве нет камеры, кружок записать нельзя. Голосовое доступно: нажмите на кнопку ещё раз"); return@awaitEachGesture }
                                 askMedia(circleMode, perms, ov, repo); return@awaitEachGesture
                             }
+                            // короткое касание только переключает голосовое и кружок: запись начинается после небольшой задержки
+                            var released = false
+                            val quick = withTimeoutOrNull(200) { released = waitForUpOrCancellation() != null; true }
+                            if (quick == true) { if (released) toggle(); return@awaitEachGesture }
                             val r = RecState(circleMode, System.currentTimeMillis())
                             rec.value = r
                             val sx = down.position.x; val sy = down.position.y
@@ -323,7 +328,7 @@ fun Composer(
                                 ch.consume()
                             }
                             if (!r.locked && !r.cancelled) {
-                                if (System.currentTimeMillis() - r.started < 220) { r.cancelled = true; onRecDone(r, false); toggle() }
+                                if (System.currentTimeMillis() - r.started < 300) { r.cancelled = true; onRecDone(r, false) }
                                 else onRecDone(r, true)
                             }
                         }
@@ -333,7 +338,10 @@ fun Composer(
                     }, label = "send") { k -> Ic(k, Sg.c.onPrimary, size = 24.dp) }
                 }
             }
-            rec.value?.let { r -> if (!r.circle) BigMic(r, Modifier.align(Alignment.BottomEnd)) { onRecDone(r, true) } }
+            // большая кнопка записи поверх, на размер строки не влияет: поле ввода остаётся на месте
+            rec.value?.let { r -> if (!r.circle) Box(Modifier.matchParentSize()) {
+                BigMic(r, Modifier.align(Alignment.BottomEnd).wrapContentSize(Alignment.BottomEnd, unbounded = true)) { onRecDone(r, true) }
+            } }
         }
     }
 }

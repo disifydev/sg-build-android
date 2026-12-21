@@ -342,7 +342,7 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                     }
                     ChatHeaderV1(repo.nameOf(contact), status, tp != null || pr?.online == true, conv.network, sel?.size,
                         onBack = { if (sel != null) sel = null else nav.back() }, onTitle = { nav.go("profile/$id") }, onAvatar = { nav.go("profile/$id") },
-                        menu = { if (sel == null) ChatMenu(conv, inChat = true, onSelect = { sel = emptySet() }) })
+                        menu = { if (sel == null) ChatMenu(conv, inChat = true, onSelect = { sel = emptySet() }) }, avatar = contact?.avatar)
                 }
                 val pinned = conv.pins.firstNotNullOfOrNull { pid -> msgs.firstOrNull { it.id == pid } }
                 if (pinned != null && sel == null) PinCapsuleV1(pinned.snippet,
@@ -532,7 +532,7 @@ fun openForward(ov: Overlays, repo: Repo, fromConv: String, ids: List<String>, a
         sortConvs(st.conversations.filter { !it.archived && !it.trashed && it.id != fromConv }).forEach { c ->
             Row(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).clickable { ov.closeSheet(); repo.forward(fromConv, ids, c.id); after() }.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Avatar(repo.nameOfConv(c), 36.dp, c.network, ring = Sg.c.cLow); Spacer(Modifier.width(12.dp)); T(repo.nameOfConv(c), body(15f), maxLines = 1)
+                Avatar(repo.nameOfConv(c), 36.dp, c.network, ring = Sg.c.cLow, url = repo.contact(c.contactId)?.avatar); Spacer(Modifier.width(12.dp)); T(repo.nameOfConv(c), body(15f), maxLines = 1)
             }
         }
     }

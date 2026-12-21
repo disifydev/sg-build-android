@@ -166,7 +166,7 @@ private fun ClientCard(c: Contact, all: Boolean) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Sg.c.cLow).clickable {
         if (conv != null) nav.go("profile/${conv.id}") else ov.openSheet { ClientSheet(c.id) }
     }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
-        Avatar(repo.nameOf(c), 42.dp, ring = Sg.c.cLow)
+        Avatar(repo.nameOf(c), 42.dp, ring = Sg.c.cLow, url = c.avatar)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +262,7 @@ fun ColumnScope.ClientSheet(contactId: String) {
     val c = st.contacts.firstOrNull { it.id == contactId } ?: return
     val conv = repo.convOf(c.id)
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Avatar(repo.nameOf(c), 78.dp, conv?.network ?: c.source, ring = Sg.c.cLow)
+        Avatar(repo.nameOf(c), 78.dp, conv?.network ?: c.source, ring = Sg.c.cLow, url = c.avatar)
         VGap(6.dp)
         T(repo.nameOf(c), disp(20), align = TextAlign.Center)
         T(Nets.name(conv?.network ?: c.source ?: "") + (c.handle?.let { " · $it" } ?: c.phone?.let { " · $it" } ?: ""), body(13f), Sg.c.muted)

@@ -120,6 +120,8 @@ class Api(context: Context) {
         if (raw.isNullOrBlank()) return null
         if (raw.startsWith("http", ignoreCase = true)) return raw.takeIf { it.startsWith("https://", true) }
         var p = if (raw.startsWith("/")) raw else "/$raw"
+        // сервер отдаёт адреса с префиксом веб-кабинета (/sguardo/api/…), на sguardo.ru API лежит в корне (как в iOS)
+        if (p.startsWith("/sguardo/api/")) p = p.removePrefix("/sguardo")
         if (!p.contains("?") && !p.endsWith("/")) p += "/"
         return base + p
     }

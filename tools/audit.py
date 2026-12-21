@@ -481,7 +481,10 @@ def search_new():
     if not nodes(r"^Все аккаунты$"):
         back(0.8)
     # новая переписка / клиент (карандаш над нижней панелью)
-    tap(int(W * .9), int(H * .82), 2.5)
+    fab = nodes(r"^Новое сообщение$", ("content-desc",))
+    note(f"  карандаш: {'найден' if fab else 'НЕ НАЙДЕН'}")
+    tap(fab[0][0], fab[0][1], 2.5) if fab else tap(int(W * .9), int(H * .82), 2.5)
+    note(f"  карандаш открыл «Новое сообщение»: {'да' if nodes(r'Имя клиента|Новое сообщение$', ('text',)) else 'НЕТ'}")
     shot("14_new_chat")
     overflow_check("Новый клиент")
     back(0.8)
