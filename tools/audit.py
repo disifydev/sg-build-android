@@ -173,7 +173,38 @@ def nav(i, wait=2):
     if found:
         tap(found[-1][0], found[-1][1] - 40, wait)
     else:
-        note(f"  · вкладка {TABS[i]} не найдена по подписи")
+        # подписи вкладок Compose отдаёт не всегда: жмём по месту, над системной панелью «назад / домой»
+        bottom = app_bottom()
+        x, y = int(W * (i + 0.5) / 5), bottom - int(H * 0.035)
+        note(f"  · вкладка {TABS[i]}: по месту ({x},{y})")
+        tap(x, y, wait)
+
+
+def app_bottom():
+    """Нижний край окна приложения (на Android 9 под ним системная панель «назад / домой»)."""
+    root = dump()
+    best = H
+    if root is not None:
+        ys = []
+        for n in root.iter("node"):
+            if n.get("package") == PKG:
+                m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+                if m:
+                    ys.append(int(m.group(4)))
+        if ys:
+            best = max(ys)
+    return best
+
+
+def composer():
+    """Где в переписке скрепка и микрофон: по полю ввода (по координатам экрана промахивались на маленьком телефоне)."""
+    f = edit_field()
+    if not f:
+        return None, None
+    _, cy, (x1, y1, x2, y2) = f
+    clip = (x2 - (y2 - y1) // 2, cy)
+    mic = ((x2 + W) // 2, cy)
+    return clip, mic
 
 
 def open_chat(name="Анна Соколова"):
@@ -265,8 +296,9 @@ step("Переписка: листание, длинный текст", chat)
 
 def voice():
     mic = nodes(r"микрофон|голос|запис|mic", ("content-desc",))
-    x, y = (mic[0][0], mic[0][1]) if mic else (int(W * .91), int(H * .955))
-    note(f"  кнопка записи: {'найдена по подписи' if mic else 'по координатам'} ({x},{y})")
+    _, by_field = composer()
+    x, y = (mic[0][0], mic[0][1]) if mic else by_field if by_field else (int(W * .91), int(H * .955))
+    note(f"  кнопка записи: {'найдена по подписи' if mic else 'рядом с полем ввода' if by_field else 'по координатам'} ({x},{y})")
     p = subprocess.Popen(f"adb shell input swipe {x} {y} {x} {y} 4500", shell=True)
     time.sleep(2.2)
     shot("04_voice_recording")
@@ -283,7 +315,8 @@ step("Запись голосового (удержание кнопки)", voic
 
 def attach_camera():
     clip = nodes(r"скрепк|вложен|attach|прикреп", ("content-desc",))
-    x, y = (clip[0][0], clip[0][1]) if clip else (int(W * .75), int(H * .955))
+    by_field, _ = composer()
+    x, y = (clip[0][0], clip[0][1]) if clip else by_field if by_field else (int(W * .75), int(H * .955))
     tap(x, y, 2)
     shot("05_attach_sheet")
     overflow_check("Лист вложений")
@@ -338,6 +371,7 @@ step("Папки: переименование, классы", folders)
 
 
 def tabs():
+    launch(demo=True)
     for i, t in [(0, "Сводка"), (2, "Расписание"), (3, "Оплаты")]:
         nav(i)
         shot(f"08_{t}")
