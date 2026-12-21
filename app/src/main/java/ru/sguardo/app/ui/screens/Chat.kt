@@ -147,6 +147,9 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
     var edit by remember(id) { mutableStateOf<String?>(null) }
     var sel by remember(id) { mutableStateOf<Set<String>?>(null) }
     var tpl by remember(id) { mutableStateOf(false) }
+    // медиа под полем ввода на месте клавиатуры
+    var mediaPanel by remember(id) { mutableStateOf(false) }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var hidden by remember { mutableStateOf<String?>(null) }
     val rec = remember { mutableStateOf(initialRec) }
     val cam = remember { CircleCam() }
@@ -324,10 +327,15 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                     onLater = { if (text.value.isBlank()) repo.toast("Сначала напишите сообщение") else openLater(ov, repo, ctx, id, text.value.trim(), reply) { text.value = ""; repo.saveDraft(id, ""); reply = null } },
                     rec = rec, onRecDone = finishRec, editing = isEdit,
                     onAttachKind = { k -> when (k) {
-                        "camera" -> openSgCamera(ov, id) { openAttach(ov, repo, perms, ctx, id, onText = { t -> text.value = t; repo.saveDraft(id, t) }) { tpl = true } }
+                        "camera" -> openSgCamera(ov, id) { kb?.hide(); mediaPanel = true }
+                        "gallery" -> { kb?.hide(); mediaPanel = true }
                         "later" -> if (text.value.isBlank()) repo.toast("Напишите сообщение, потом выберите, когда отправить") else openLater(ov, repo, ctx, id, text.value.trim(), reply) { text.value = ""; repo.saveDraft(id, ""); reply = null }
                         else -> openAttach(ov, repo, perms, ctx, id, onText = { t -> text.value = t; repo.saveDraft(id, t) }, start = k) { tpl = true }
                     } })
+                androidx.compose.animation.AnimatedVisibility(mediaPanel, enter = androidx.compose.animation.expandVertically(tween(260)) + fadeIn(tween(200)),
+                    exit = androidx.compose.animation.shrinkVertically(tween(220)) + androidx.compose.animation.fadeOut(tween(160))) {
+                    MediaPanel(id, onClose = { mediaPanel = false }, onCamera = { mediaPanel = false; openSgCamera(ov, id) { mediaPanel = true } })
+                }
             }
             if (sel != null) SelectionBarV1(sel!!.size, canDelete = true,
                 onForward = { openForwardV1(ov, repo, id, sel!!.toList()) { t -> chatToast = t; sel = null } },

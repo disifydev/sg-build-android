@@ -54,6 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -393,5 +395,72 @@ private fun AttachTabs(cur: String, onPick: (String) -> Unit) {
                 T(t, body(12f, FontWeight.Medium), if (on) Sg.c.primary else Sg.c.fg)
             }
         }
+    }
+}
+
+/**
+ * Медиа под полем ввода, на месте клавиатуры: сетка фото и видео телефона, крестик, камера и альбомы плавающими кнопками.
+ * Касание фото открывает подготовку, кружок в углу выбирает несколько, внизу «Отправить N».
+ */
+@Composable
+fun MediaPanel(convId: String, onClose: () -> Unit, onCamera: () -> Unit) {
+    val repo = LocalRepo.current; val ov = LocalOv.current; val perms = LocalPerms.current; val ctx = LocalContext.current
+    val demo = repo.demo.value
+    var allowed by remember { mutableStateOf(demo || perms.hasGallery()) }
+    var media by remember { mutableStateOf<List<GItem>>(emptyList()) }
+    var albums by remember { mutableStateOf<List<GAlbum>>(emptyList()) }
+    var album by remember { mutableStateOf<GAlbum?>(null) }
+    var albumMenu by remember { mutableStateOf(false) }
+    val picked = remember { mutableStateListOf<GItem>() }
+    LaunchedEffect(Unit) { if (!allowed) perms.gallery { ok -> allowed = ok || perms.hasGallery() } }
+    LaunchedEffect(allowed, album) {
+        media = if (demo) GAL.indices.map { GItem(null, false, 0, it) } else if (allowed) withContext(Dispatchers.IO) { loadRecent(ctx, album = album) } else emptyList()
+        if (allowed && !demo && albums.isEmpty()) albums = withContext(Dispatchers.IO) { loadAlbums(ctx) }
+    }
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    val send: (List<GItem>) -> Unit = { l -> repo.scope.launch {
+        val items = toPrep(ctx, l)
+        if (items.isEmpty()) repo.toast("Не получилось прочитать файл") else { onClose(); openMediaPrep(ov, convId, items) }
+    } }
+    Box(Modifier.fillMaxWidth().height(310.dp).clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(Color(0xFF0E1212))) {
+        if (!allowed) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { T("Нет доступа к фото. Нажмите, чтобы разрешить", body(14f), Color.White.copy(alpha = .8f),
+            modifier = Modifier.clickable { perms.gallery { ok -> allowed = ok } }) }
+        else LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize().padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            items(media.size, key = { media[it].key }) { i ->
+                val g = media[i]; val n = picked.indexOf(g)
+                Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable { if (picked.isNotEmpty()) { if (n >= 0) picked.remove(g) else if (picked.size < 10) picked.add(g) } else send(listOf(g)) }) {
+                    if (g.demo != null) Box(Modifier.fillMaxSize().background(GAL[g.demo % GAL.size]))
+                    else AsyncImage(g.uri, null, Modifier.fillMaxSize().background(Color(0xFF1C2524)), contentScale = ContentScale.Crop)
+                    if (g.video) T(ru.sguardo.app.data.Fmt.dur((g.dur / 1000).toInt()), body(11f, FontWeight.Medium), Color.White,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color.Black.copy(alpha = .45f), RoundedCornerShape(8.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                    Box(Modifier.align(Alignment.TopEnd).size(40.dp).clickable { if (n >= 0) picked.remove(g) else if (picked.size < 10) picked.add(g) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(24.dp).clip(CircleShape).background(if (n >= 0) Sg.c.teal else Color.Black.copy(alpha = .2f)).border(1.6.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center) { if (n >= 0) T("${n + 1}", body(12f, FontWeight.Bold), Sg.c.onTeal) }
+                    }
+                }
+            }
+            item(key = "pad", span = { GridItemSpan(3) }) { Spacer(Modifier.height(70.dp)) }
+        }
+        PanelRound("x", "Закрыть", Modifier.align(Alignment.TopStart).padding(10.dp)) { onClose() }
+        PanelRound("camera", "Камера", Modifier.align(Alignment.BottomStart).padding(14.dp)) { onCamera() }
+        Box(Modifier.align(Alignment.BottomEnd).padding(14.dp)) {
+            PanelRound("folder", "Альбомы", Modifier) { if (albums.size > 1) albumMenu = true else repo.toast("Других альбомов нет") }
+            androidx.compose.material3.DropdownMenu(albumMenu, { albumMenu = false }) {
+                albums.forEach { a -> androidx.compose.material3.DropdownMenuItem(text = { T(if (a == (album ?: albums.firstOrNull())) "✓ ${a.title}" else a.title, body(15f)) }, onClick = { albumMenu = false; album = a }) }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(picked.isNotEmpty(), Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+            enter = androidx.compose.animation.scaleIn(spring(dampingRatio = .6f, stiffness = 500f)) + fadeIn(), exit = androidx.compose.animation.scaleOut(tween(120)) + fadeOut(tween(120))) {
+            Box(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(Sg.c.primary).clickable { send(picked.toList()) }.padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
+                T("Отправить ${picked.size}", body(15f, FontWeight.SemiBold), Sg.c.onPrimary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanelRound(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.size(52.dp).clip(CircleShape).background(Color(0xCC2A2F2F)).semantics { contentDescription = label }.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Ic(icon, Color.White, size = 22.dp)
     }
 }
