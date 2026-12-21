@@ -155,10 +155,19 @@ fun ProfileScreen(id: String) {
                 Box(Modifier.weight(1f)) {
                     PAct("more", "Ещё", Modifier.fillMaxWidth()) { more = true }
                     DropdownMenu(more, { more = false }, containerColor = Sg.c.c, shape = RoundedCornerShape(4.dp)) {
-                        MenuItem("Напомнить завтра", "clock") {
+                        MenuItem("Напомнить завтра в 10:00", "clock") {
                             more = false
                             val at = Clock.at(Clock.today().plusDays(1), 10, 0)
                             repo.act(obj("type" to "remind", "contactId" to conv.contactId, "at" to Clock.isoLocal(at), "text" to "Написать клиенту"), "Напомним завтра в 10:00")
+                        }
+                        MenuItem("Напомнить в другой день…", "cal") {
+                            more = false
+                            pickDayTime(ctx) { d, h, m ->
+                                val at = Clock.at(d, h, m)
+                                if (at <= Clock.now()) repo.toast("Это время уже прошло")
+                                else repo.act(obj("type" to "remind", "contactId" to conv.contactId, "at" to Clock.isoLocal(at), "text" to "Написать клиенту"),
+                                    "Напомним ${Fmt.dayMonth(d)} в ${"%02d:%02d".format(h, m)}")
+                            }
                         }
                         MenuItem("Отметить оплату", "check") { more = false; ov.openSheet { PaySheet(conv.contactId, "paid", lockClient = true) } }
                         MenuItem("Открыть в ${Nets.name(conv.network)}", "ext") { more = false; openInNetwork(ctx, repo, conv) }
@@ -497,4 +506,13 @@ fun MField(label: String, value: String, onChange: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), shape = RoundedCornerShape(4.dp),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Sg.c.primary, unfocusedBorderColor = Sg.c.outline, focusedLabelColor = Sg.c.primary, unfocusedLabelColor = Sg.c.muted,
             focusedTextColor = Sg.c.fg, unfocusedTextColor = Sg.c.fg, cursorColor = Sg.c.primary))
+}
+
+/** Выбор дня и времени системными окнами: сначала день, потом время (по умолчанию 10:00). */
+fun pickDayTime(ctx: android.content.Context, onPick: (java.time.LocalDate, Int, Int) -> Unit) {
+    val t = Clock.today().plusDays(1)
+    android.app.DatePickerDialog(ctx, { _, y, mo, d ->
+        val day = java.time.LocalDate.of(y, mo + 1, d)
+        android.app.TimePickerDialog(ctx, { _, h, mi -> onPick(day, h, mi) }, 10, 0, true).show()
+    }, t.year, t.monthValue - 1, t.dayOfMonth).apply { datePicker.minDate = Clock.startOfDay(Clock.today()) }.show()
 }

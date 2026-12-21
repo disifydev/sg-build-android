@@ -473,7 +473,10 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
         if (lp != null) { lp.screenBrightness = if (screenFlash) 1f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE; w.attributes = lp }
         onDispose { val l2 = w?.attributes; if (l2 != null) { l2.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE; w.attributes = l2 } }
     }
-    Box(Modifier.fillMaxSize().background(if (screenFlash) Color(0xF2FFFAF0) else Color(0xFF060C0C).copy(alpha = dimA * appear.value.coerceIn(0f, 1f))).clickable(enabled = false) {}) {
+    // вспышка появляется плавно: фон перетекает из тёмного в светлый и обратно
+    val bg by androidx.compose.animation.animateColorAsState(if (screenFlash) Color(0xF2FFFAF0) else Color(0xFF060C0C).copy(alpha = dimA * appear.value.coerceIn(0f, 1f)),
+        androidx.compose.animation.core.tween(320), label = "flashBg")
+    Box(Modifier.fillMaxSize().background(bg).clickable(enabled = false) {}) {
         val t = r.elapsed(now) / 1000f
         Column(Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(top = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(282.dp), contentAlignment = Alignment.Center) {
@@ -536,8 +539,11 @@ fun CircleRecorder(r: RecState, cam: CircleCam, demo: Boolean, onFail: (String) 
 
 @Composable
 private fun CamBtn(icon: String, on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(46.dp).clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = .18f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Ic(icon, if (on) Color(0xFF111111) else Color.White)
+    val bgc by androidx.compose.animation.animateColorAsState(if (on) Color.White else Color.White.copy(alpha = .18f), androidx.compose.animation.core.tween(220), label = "camBtn")
+    val fgc by androidx.compose.animation.animateColorAsState(if (on) Color(0xFF111111) else Color.White, androidx.compose.animation.core.tween(220), label = "camBtnFg")
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (on) 1.08f else 1f, androidx.compose.animation.core.spring(dampingRatio = .5f, stiffness = 600f), label = "camBtnS")
+    Box(Modifier.size(46.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(CircleShape).background(bgc).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Ic(icon, fgc)
     }
 }
 

@@ -285,10 +285,12 @@ class Repo private constructor(val ctx: Context) {
     /** Перед первым использованием ИИ спрашиваем согласие (требование App Store и Google Play), дальше не спрашиваем. */
     fun withAiConsent(ov: ru.sguardo.app.ui.Overlays, go: () -> Unit) {
         val sp = ctx.getSharedPreferences("sg_perm", Context.MODE_PRIVATE)
-        if (sp.getBoolean("ai_ok", false) || demo.value) { go(); return }
+        // спрашиваем и в демо, чтобы первый раз всегда был вопрос; согласие в демо не переносится на настоящий кабинет
+        val key = if (demo.value) "ai_ok_demo" else "ai_ok"
+        if (sp.getBoolean(key, false)) { go(); return }
         ov.confirm(ru.sguardo.app.ui.DialogSpec("Расшифровать с помощью ИИ?",
             "Голосовое отправится на распознавание речи на сервер Sguardo и в сервис ИИ. Текст увидите только вы и ваши сотрудники.",
-            buttons = listOf(ru.sguardo.app.ui.DialogBtn("Разрешить") { sp.edit().putBoolean("ai_ok", true).apply(); go() })))
+            buttons = listOf(ru.sguardo.app.ui.DialogBtn("Разрешить") { sp.edit().putBoolean(key, true).apply(); go() })))
     }
 
     /** «Партнёры» клуба за N дней; null — ошибка или нет доступа. */
