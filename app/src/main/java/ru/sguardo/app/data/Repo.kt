@@ -80,6 +80,8 @@ class Repo private constructor(val ctx: Context) {
     private var liveJob: Job? = null
     private var pollJob: Job? = null
     private var lastDelta = 0L
+    /** пришла дельта: следующий «changed» — её пара, его пропускаем */
+    @Volatile private var deltaPending = false
     private var demoSeq = 1000
 
     fun toast(text: String, undo: (() -> Unit)? = null) { toasts.tryEmit(ToastMsg(text, undo)) }
@@ -308,6 +310,7 @@ class Repo private constructor(val ctx: Context) {
                 api.streamClient.newCall(req).await().use { r ->
                     if (r.code == 401) { withContext(Dispatchers.Main) { logout() }; return }
                     val src = r.body?.source() ?: return@use
+                    deltaPending = false
                     var event = "message"
                     while (kotlin.coroutines.coroutineContext.isActive) {
                         val line = src.readUtf8Line() ?: break
@@ -331,6 +334,7 @@ class Repo private constructor(val ctx: Context) {
         when (event) {
             "delta" -> {
                 lastDelta = System.currentTimeMillis()
+                deltaPending = true
                 val ids = runCatching { JsonCfg.decodeFromString<Map<String, List<String>>>(data)["c"] }.getOrNull().orEmpty()
                 scope.launch { if (ids.isNotEmpty()) reloadConvs(ids) else reload() }
             }
@@ -346,7 +350,9 @@ class Repo private constructor(val ctx: Context) {
                 presence.value = presence.value + (c to PresenceItem(o["online"]?.jsonPrimitive?.booleanOrNull ?: false, o["lastSeen"]?.jsonPrimitive?.contentOrNull))
             }
             "ping" -> {}
-            else -> if (data.contains("changed") && System.currentTimeMillis() - lastDelta > 800) scope.launch { reload() }
+            // за дельтой сервер шлёт парный «changed» — его пропускаем; одиночный «changed» (новый клиент, папки…)
+            // перечитывает кабинет. Раньше глушили любой «changed» 0,8 с после дельты, и новый чат мог не появиться (как в iOS 08.12)
+            else -> if (data.contains("changed")) { if (deltaPending) deltaPending = false else scope.launch { reload() } }
         }
     }
 
