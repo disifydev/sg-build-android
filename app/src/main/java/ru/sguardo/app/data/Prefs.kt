@@ -119,15 +119,14 @@ class PhoneBook(private val context: Context) {
         demo?.let { d -> return d.entries.map { it.value to "+${it.key}" }.filter { q.isBlank() || it.first.contains(q, true) || it.second.contains(q) }.take(limit) }
         if (!granted()) return emptyList()
         return try {
-            val P = ContactsContract.CommonDataKinds.Phone
             val dq = q.filter { it.isDigit() }
             val (sel, args) = when {
                 q.isBlank() -> null to null
-                dq.length >= 3 && dq.length == q.filter { !it.isWhitespace() && it != '+' && it != '-' && it != '(' && it != ')' }.length -> "${P.NORMALIZED_NUMBER} LIKE ? OR ${P.NUMBER} LIKE ?" to arrayOf("%$dq%", "%$dq%")
-                else -> "${P.DISPLAY_NAME} LIKE ?" to arrayOf("%$q%")
+                dq.length >= 3 && dq.length == q.filter { !it.isWhitespace() && it != '+' && it != '-' && it != '(' && it != ')' }.length -> "${ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER} LIKE ? OR ${ContactsContract.CommonDataKinds.Phone.NUMBER} LIKE ?" to arrayOf("%$dq%", "%$dq%")
+                else -> "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?" to arrayOf("%$q%")
             }
             val out = LinkedHashMap<String, Pair<String, String>>()
-            context.contentResolver.query(P.CONTENT_URI, arrayOf(P.DISPLAY_NAME, P.NUMBER), sel, args, "${P.DISPLAY_NAME} ASC")?.use { c ->
+            context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), sel, args, "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC")?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
                     val name = c.getString(0) ?: continue; val num = c.getString(1) ?: continue
                     val key = digits(num); if (key.length >= 8) out.putIfAbsent(key, name to num)

@@ -110,6 +110,7 @@ fun copyText(ctx: Context, s: String) {
 fun ProfileScreen(id: String) {
     val repo = LocalRepo.current; val nav = LocalNav.current; val ov = LocalOv.current
     val ctx = LocalContext.current
+    val perms = ru.sguardo.app.ui.LocalPerms.current
     val st by repo.state.collectAsState()
     val sugg by repo.suggestions.collectAsState()
     val conv = st.conversations.firstOrNull { it.id == id }
@@ -228,12 +229,10 @@ fun ProfileScreen(id: String) {
             }
             val paidSum = st.deals.filter { it.contactId == conv.contactId && it.status == "paid" }.sumOf { it.amount }
             IRow("Оплачено всего", Fmt.rub(paidSum)) { ptab = "pays" }
-            T(if (inBook) "Есть в контактах телефона" else "Добавить в контакты", body(16f), Sg.c.primary, modifier = Modifier.fillMaxWidth()
-                .clickable {
-                    if (inBook) repo.toast("Уже в контактах")
-                    else ov.confirm(DialogSpec("Добавить в контакты?", "$name появится в записной книжке телефона.", icon = "userPlus",
-                        buttons = listOf(DialogBtn("Добавить") { addToPhoneBook(ctx, name, c?.phone, c?.handle?.let { "${Nets.name(conv.network)}: $it" }) })))
-                }.padding(horizontal = 16.dp, vertical = 14.dp))
+            // контакты синхронизируются сами: имя из записной книжки телефона подставляется без кнопок (21.12)
+            if (inBook) T("Имя из контактов телефона", body(14f), Sg.c.muted, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
+            else if (!repo.book.granted()) T("Подтягивать имена из контактов телефона", body(16f), Sg.c.primary, modifier = Modifier.fillMaxWidth()
+                .clickable { perms.contacts { ok -> if (ok) { repo.prefs.setNamesFromBook(true); repo.book.refresh() } } }.padding(horizontal = 16.dp, vertical = 14.dp))
             Band()
             // заметка
             var note by remember(c?.id) { mutableStateOf(c?.note ?: "") }
