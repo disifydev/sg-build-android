@@ -370,9 +370,9 @@ fun BottomNav() {
                         if (key == "msgs" && unread > 0) Badge(unread, Modifier.align(Alignment.TopEnd).offset((-2).dp, (-4).dp), border = if (on) prim else panel)
                     }
                     Spacer(Modifier.height(6.dp))
-                    // крупный шрифт в системе (часто у людей постарше): подпись растёт не больше чем на 15%, иначе «Расписание» обрезается
+                    // крупный шрифт в системе (часто у людей постарше): подписи вкладок не растут, иначе «Расписание» обрезается (иконки и так крупные)
                     val d = androidx.compose.ui.platform.LocalDensity.current
-                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, minOf(d.fontScale, 1.15f))) {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, minOf(d.fontScale, 1f))) {
                         T(label, body(12f, if (on) FontWeight.Bold else FontWeight.Medium).copy(lineHeight = 16.sp, letterSpacing = .3.sp), if (on) Sg.c.primary else Sg.c.muted, maxLines = 1)
                     }
                 }
