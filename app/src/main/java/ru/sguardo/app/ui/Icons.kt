@@ -146,11 +146,11 @@ fun icon(name: String, stroke: Float = 1.9f): ImageVector = cache.getOrPut("$nam
 
 /** Иконка макета нужного размера; sm = 16dp (обводка 2), xs = 13dp (обводка 2.2). */
 @Composable
-fun Ic(name: String, tint: Color, modifier: Modifier = Modifier, size: Dp = 22.dp) {
-    val stroke = when {
+fun Ic(name: String, tint: Color, modifier: Modifier = Modifier, size: Dp = 22.dp, stroke: Float? = null) {
+    val sw = stroke ?: when {
         size <= 14.dp -> 2.2f
         size <= 18.dp -> 2f
         else -> 1.9f
     }
-    Icon(icon(name, stroke), contentDescription = null, tint = tint, modifier = modifier.size(size))
+    Icon(icon(name, sw), contentDescription = null, tint = tint, modifier = modifier.size(size))
 }

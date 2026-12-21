@@ -280,19 +280,22 @@ fun Composer(
         }
         // «Назад» во время записи голосового отменяет запись, а не уходит из чата с включённым микрофоном
         androidx.activity.compose.BackHandler(enabled = recVoice) { recNow?.let { it.cancelled = true; onRecDone(it, false) } }
+        // одна высота строки и для подсказки, и для текста; буквы по центру строки, без лишних отступов шрифта
+        val fieldStyle = body(17f).copy(lineHeight = 22.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None),
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
         Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(fieldBg).animateContentSize(spring(dampingRatio = .85f, stiffness = 500f))) {
             Column {
                 if (bar != null && !recVoice) Box(Modifier.padding(start = 8.dp, end = 6.dp, top = 6.dp)) { bar() }
                 AnimatedContent(recVoice, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "recBar") { recording ->
                     if (recording && recNow != null) RecBarV2(recNow, onCancel = { recNow.cancelled = true; onRecDone(recNow, false) }, onSend = { onRecDone(recNow, true) })
-                    else Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+                    else Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
                         Box {
                             SmallBtn("clip", { menu = true }, "Вложения", tint = if (menu) Sg.c.primary else Sg.c.muted)
                             AttachMenu(menu, { menu = false }) { k -> menu = false; onAttachKind(k) }
                         }
-                        Box(Modifier.weight(1f).padding(start = 4.dp, top = 9.dp, bottom = 9.dp)) {
-                            if (text.value.isEmpty()) T("Сообщение", body(16f), Sg.c.muted.copy(alpha = .8f))
-                            BasicTextField(text.value, { text.value = it; repo.saveDraft(convId, it) }, textStyle = body(16f).copy(color = Sg.c.fg, lineHeight = 22.sp), maxLines = 6,
+                        Box(Modifier.weight(1f).padding(start = 6.dp, top = 8.dp, bottom = 10.dp)) {
+                            if (text.value.isEmpty()) T("Сообщение", fieldStyle, Sg.c.muted.copy(alpha = .75f), maxLines = 1)
+                            BasicTextField(text.value, { text.value = it; repo.saveDraft(convId, it) }, textStyle = fieldStyle.copy(color = Sg.c.fg), maxLines = 6,
                                 cursorBrush = SolidColor(Sg.c.primary), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
                         }
                         if (!editing) AnimatedContent(has, transitionSpec = {
@@ -319,7 +322,7 @@ fun Composer(
                             }, contentAlignment = Alignment.Center) {
                             AnimatedContent(if (has) (if (editing) "check" else "send") else if (circleMode) "vround" else "mic", transitionSpec = {
                                 (scaleIn(spring(dampingRatio = .55f, stiffness = 500f)) + fadeIn()) togetherWith (scaleOut(tween(150)) + fadeOut(tween(150)))
-                            }, label = "send") { k -> Ic(k, Sg.c.onPrimary, size = 22.dp) }
+                            }, label = "send") { k -> Ic(k, Sg.c.onPrimary, size = 24.dp, stroke = 1.7f) }
                         }
                     }
                 }
@@ -389,14 +392,14 @@ private fun RecBarV2(r: RecState, onCancel: () -> Unit, onSend: () -> Unit) {
         SmallBtn(if (r.paused) "mic" else "pause", { r.togglePause() }, if (r.paused) "Продолжить запись" else "Пауза", tint = Sg.c.primary)
         Spacer(Modifier.width(4.dp))
         Box(Modifier.size(44.dp).clip(CircleShape).background(Sg.c.primary).semantics { contentDescription = "Отправить голосовое" }.clickable(onClick = onSend), contentAlignment = Alignment.Center) {
-            Ic("send", Sg.c.onPrimary, size = 22.dp)
+            Ic("send", Sg.c.onPrimary, size = 24.dp, stroke = 1.7f)
         }
     }
 }
 
 @Composable
 private fun SmallBtn(icon: String, onClick: () -> Unit, label: String, tint: Color = Sg.c.muted) {
-    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = label, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Ic(icon, tint, size = 22.dp) }
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = label, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Ic(icon, tint, size = 24.dp, stroke = 1.55f) }
 }
 
 /** Полоса записи поверх поля: мигающая точка, время, «Влево — отмена» или «Отмена» на замке. */
