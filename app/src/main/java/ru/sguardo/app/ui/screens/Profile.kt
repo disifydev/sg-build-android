@@ -48,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.animation.using
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -263,8 +262,7 @@ fun ProfileScreen(id: String) {
             androidx.compose.animation.AnimatedContent(ptab, transitionSpec = {
                 val dir = if (tabOrder.indexOf(targetState) > tabOrder.indexOf(initialState)) 1 else -1
                 (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { it / 5 * dir }) togetherWith
-                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) + androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { -it / 5 * dir }) using
-                    androidx.compose.animation.SizeTransform(clip = false)
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) + androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { -it / 5 * dir })
             }, label = "ptab") { t ->
                 Column { if (t == "pays") PaysTab(conv.contactId) else MediaTab(t, repo.messages(id), repo.demo.value) }
             }
