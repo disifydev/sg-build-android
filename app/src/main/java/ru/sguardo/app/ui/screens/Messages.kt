@@ -135,13 +135,14 @@ fun MessagesScreen() {
     val list = rememberLazyListState()
     LaunchedEffect(ui.scrollTopSignal) { if (ui.scrollTopSignal > 0) list.animateScrollToItem(0) }
     val live = st.conversations.filter { !it.archived && !it.trashed }
-    val un = live.count { it.unread > 0 }; val wt = live.count { it.last?.isOut == false }
+    val un = live.count { it.unread > 0 }; val wt = live.count { it.last?.isOut == false || it.unread > 0 }
     val arch = st.conversations.filter { it.archived && !it.trashed }
     val q = ui.q.trim().lowercase()
     val shown = remember(st, ui.mf, ui.net, ui.fold, ui.mkls, q, bookV, namesOn) {
         var cs = live
         if (ui.mf == "unread") cs = cs.filter { it.unread > 0 }
-        if (ui.mf == "wait") cs = cs.filter { it.last?.isOut == false }
+        // «Ждут ответа»: последнее слово за клиентом или есть непрочитанные (отдельной вкладки «Непрочитанные» нет)
+        if (ui.mf == "wait") cs = cs.filter { it.last?.isOut == false || it.unread > 0 }
         if (ui.net != "all") cs = cs.filter { netMatches(ui.net, it, st.channels) }
         if (ui.fold != "all") cs = cs.filter { repo.contact(it.contactId)?.folderId == ui.fold }
         if (ui.mkls != "all") cs = cs.filter { repo.contact(it.contactId)?.inKls(ui.mkls) == true }
