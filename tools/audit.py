@@ -32,14 +32,26 @@ def shot(name):
 
 
 def dump():
-    for _ in range(3):
+    for _ in range(4):
         adb("uiautomator dump /sdcard/ui.xml", 30)
         x = sh("adb exec-out cat /sdcard/ui.xml", 30)
         if "<hierarchy" in x:
             try:
-                return ET.fromstring(x[x.index("<hierarchy"):])
+                root = ET.fromstring(x[x.index("<hierarchy"):])
             except ET.ParseError:
-                pass
+                time.sleep(1)
+                continue
+            # системное окно эмулятора «Pixel Launcher isn't responding» закрывает экран приложения: жмём «Wait»
+            if re.search(r"isn.t responding|не отвечает", x):
+                for n in root.iter("node"):
+                    if re.match(r"^(Wait|Подождать|Close app|Закрыть приложение)$", n.get("text", "")):
+                        b = [int(v) for v in re.findall(r"\d+", n.get("bounds", ""))]
+                        if len(b) == 4:
+                            adb(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}")
+                            time.sleep(1.5)
+                            break
+                continue
+            return root
         time.sleep(1)
     return None
 
@@ -194,6 +206,7 @@ note(f"# Аудит Sguardo Android (демо-кабинет)\nЭкран эму
 sh(f"adb install -r -g '{APK}'", 180, check=True)
 for p in ["POST_NOTIFICATIONS", "CAMERA", "RECORD_AUDIO", "READ_CONTACTS"]:
     adb(f"pm grant {PKG} android.permission.{p}")
+adb("settings put global hide_error_dialogs 1")
 sh("adb logcat -c; adb logcat -b crash -c")
 
 
