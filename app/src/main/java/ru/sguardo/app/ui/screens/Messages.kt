@@ -193,7 +193,8 @@ fun MessagesScreen() {
                 item(key = "head") {
                     if (!online) OfflineBanner()
                     Column(Modifier.padding(top = 4.dp)) {
-                        Seg(listOf(Triple("all", "Все", 0), Triple("unread", "Непрочитанные", un), Triple("wait", "Ждут ответа", wt)), ui.mf, { ui.mf = it })
+                        // «Непрочитанные» убрали: новые и так видны по счётчикам, «Ждут ответа» покрывает их (21.12)
+                        Seg(listOf(Triple("all", "Все", 0), Triple("wait", "Ждут ответа", wt)), if (ui.mf == "unread") "all" else ui.mf, { ui.mf = it })
                         Row(Modifier.padding(top = 12.dp, bottom = 8.dp)) { FilterChips() }
                     }
                 }

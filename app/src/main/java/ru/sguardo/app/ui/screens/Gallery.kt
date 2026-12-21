@@ -11,6 +11,10 @@ import android.provider.MediaStore
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -165,7 +169,7 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
         Box(Modifier.size(40.dp).clip(CircleShape).background(Sg.c.cHigh).clickable { ov.closeSheet() }, contentAlignment = Alignment.Center) { Ic("x", Sg.c.fg, size = 18.dp) }
         // по центру: альбом (переключается тут же, без системного окна) или «Выбрано: N» — тап открывает выбранное
         Box(Modifier.align(Alignment.Center)) {
-            AnimatedContent(when (tab) { "file" -> "Файл"; "tpl" -> "Шаблоны"; else -> if (picked.isEmpty()) (album?.title ?: "Недавние") + if (albums.size > 1) " ▾" else "" else "Выбрано: ${picked.size} ›" },
+            AnimatedContent(when (tab) { "file" -> "Файл"; "tpl" -> "Шаблоны"; "pay" -> "Оплата"; else -> if (picked.isEmpty()) (album?.title ?: "Недавние") + if (albums.size > 1) " ▾" else "" else "Выбрано: ${picked.size} ›" },
                 Modifier.clip(RoundedCornerShape(16.dp)).clickable {
                     if (tab != "gallery") return@clickable
                     if (picked.isNotEmpty()) openPrep(picked.toList(), null) else if (albums.size > 1) albumMenu = true
@@ -193,7 +197,18 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
             if (items.isEmpty()) repo.toast("Не получилось прочитать файл") else openMediaPrep(ov, convId, items, files = true)
         } } }
     }
-    if (tab == "file") Column(Modifier.fillMaxWidth().height(330.dp)) {
+    // смена вкладок с анимацией (сдвиг в сторону вкладки и проявление)
+    val order = listOf("gallery", "file", "pay", "tpl")
+    AnimatedContent(tab, transitionSpec = {
+        val dir = if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1
+        (fadeIn(tween(200)) + androidx.compose.animation.slideInHorizontally(tween(240)) { it / 6 * dir }) togetherWith
+            (fadeOut(tween(140)) + androidx.compose.animation.slideOutHorizontally(tween(200)) { -it / 6 * dir })
+    }, label = "attTab") { tab ->
+    if (tab == "pay") Column(Modifier.fillMaxWidth().height(330.dp).verticalScroll(rememberScrollState())) {
+        // оплата внутри листа: вкладки снизу остаются, можно вернуться к галерее или файлам
+        val c = repo.conv(convId)
+        if (c == null) T("Чат не найден", body(14f), Sg.c.muted) else PaySheet(c.contactId, "paid", title = "Записать оплату", lockClient = true)
+    } else if (tab == "file") Column(Modifier.fillMaxWidth().height(330.dp)) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Sg.c.cHigh)) {
             FileRow("image", "Выбрать из галереи", "фото и видео без сжатия") { if (demo) repo.toast("В демо галерея не открывается") else pickFromPhone(true) }
             androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(start = 56.dp))
@@ -296,6 +311,7 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
             Box(Modifier.aspectRatio(2f), contentAlignment = Alignment.Center) { T("Фото пока нет", body(13.5f), Sg.c.muted) }
         }
     }
+    }
     Spacer(Modifier.height(14.dp))
     AnimatedContent(picked.isNotEmpty(), label = "att") { many ->
         if (many) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -334,7 +350,6 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
             }
         } else AttachTabs(tab) { k ->
             when (k) {
-                "pay" -> { val c = repo.conv(convId); if (c == null) repo.toast("Чат не найден") else ov.openSheet { PaySheet(c.contactId, "paid", title = "Записать оплату", lockClient = true) } }
                 else -> { tab = k }
             }
         }

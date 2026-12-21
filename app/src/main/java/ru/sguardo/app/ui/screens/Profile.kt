@@ -48,6 +48,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.using
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -188,6 +190,8 @@ fun ProfileScreen(id: String) {
                         cls?.let { old -> repo.act(obj("type" to "setCollection", "contactId" to conv.contactId, "kind" to "class", "name" to classKey(old), "on" to false)) }
                         if (k != cls) repo.act(obj("type" to "setCollection", "contactId" to conv.contactId, "kind" to "class", "name" to classKey(k), "on" to true), "Класс: $k")
                     } }
+                    // классов ещё нет или нужного нет в списке: создать прямо отсюда
+                    MenuItem("Создать класс", "plus") { kOpen = false; ov.openSheet { ListItemSheet("class", null) } }
                 }
             }
             var gOpen by remember { mutableStateOf(false) }
@@ -202,7 +206,8 @@ fun ProfileScreen(id: String) {
                     } }
                 }
             }
-            if (st.team.size > 1 || !c?.assignee.isNullOrBlank()) {
+            // «Ответственный» в карточке убрали по просьбе (21.12): назначение осталось в карточке клиента в разделе «Клиенты»
+            if (false) {
                 var aOpen by remember { mutableStateOf(false) }
                 Box {
                     IRow("Ответственный", c?.assignee?.ifBlank { null } ?: "Не назначен", link = true) { aOpen = true }
@@ -244,7 +249,16 @@ fun ProfileScreen(id: String) {
                 }
             }
             MTabs(listOf("pays" to "Оплаты", "media" to "Медиа", "files" to "Файлы", "voice" to "Голосовые"), ptab, fill = true) { ptab = it }
-            if (ptab == "pays") PaysTab(conv.contactId) else MediaTab(ptab, repo.messages(id), repo.demo.value)
+            // смена вкладок со сдвигом в сторону выбранной, высота меняется плавно
+            val tabOrder = listOf("pays", "media", "files", "voice")
+            androidx.compose.animation.AnimatedContent(ptab, transitionSpec = {
+                val dir = if (tabOrder.indexOf(targetState) > tabOrder.indexOf(initialState)) 1 else -1
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { it / 5 * dir }) togetherWith
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) + androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { -it / 5 * dir }) using
+                    androidx.compose.animation.SizeTransform(clip = false)
+            }, label = "ptab") { t ->
+                Column { if (t == "pays") PaysTab(conv.contactId) else MediaTab(t, repo.messages(id), repo.demo.value) }
+            }
             Band(Modifier.padding(top = 8.dp))
             DangerRow(if (conv.blocked) "Разблокировать" else "Заблокировать", "block", red = !conv.blocked) { askBlock(repo, ov, conv) }
             DangerRow("Удалить чат", "trash") { askDeleteChat(repo, ov, id) { nav.back(); nav.back() } }

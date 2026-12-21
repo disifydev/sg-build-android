@@ -459,7 +459,7 @@ private fun MeetingTypesSection() {
 }
 
 @Composable
-private fun ColumnScope.ListItemSheet(kind: String, cur: String?) {
+fun ColumnScope.ListItemSheet(kind: String, cur: String?) {
     val repo = LocalRepo.current; val ov = LocalOv.current
     val subjects = repo.prefs.subjects.value
     val isClass = kind == "class"; val isGroup = kind == "group"
