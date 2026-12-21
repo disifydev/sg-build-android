@@ -63,7 +63,11 @@ class MainActivity : ComponentActivity(), Permissions {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
 
-    private fun handle(i: Intent?) { i?.getStringExtra("url")?.let { repo.handleUrl(it) } }
+    private fun handle(i: Intent?) {
+        // только в debug: автотест на эмуляторе входит в демо-кабинет (am start --ez sg_demo true)
+        if (BuildConfig.DEMO_ALLOWED && i?.getBooleanExtra("sg_demo", false) == true && !repo.demo.value) repo.enterDemo()
+        i?.getStringExtra("url")?.let { repo.handleUrl(it) }
+    }
 
     private val askedSp by lazy { getSharedPreferences("sg_perm", MODE_PRIVATE) }
 
