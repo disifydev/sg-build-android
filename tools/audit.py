@@ -76,6 +76,12 @@ def keyboard_check(name):
     win = adb("dumpsys window InputMethod | grep -m1 -E 'mFrame=|frame='")
     m = re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", win)
     kb_top = int(m.group(2)) if m else None
+    # Android 9: окно клавиатуры на весь экран, её верх = верх окна + mGivenContentInsets
+    ins = re.search(r"mGivenContentInsets=\[\d+,(\d+)\]", adb("dumpsys window InputMethod"))
+    if kb_top is not None and ins:
+        kb_top += int(ins.group(1))
+    if kb_top is not None and kb_top < H * 0.3:
+        kb_top = None  # не поняли, где клавиатура
     note(f"  {name}: клавиатура {'открыта' if 'true' in ime else 'не открылась'}, поле ввода y={f[2][1] if f else '?'}..{f[2][3] if f else '?'}, верх клавиатуры y={kb_top}")
     if f and kb_top and f[2][3] > kb_top + 2:
         note(f"  ! {name}: поле ввода уходит под клавиатуру")
@@ -202,7 +208,7 @@ def composer():
     if not f:
         return None, None
     _, cy, (x1, y1, x2, y2) = f
-    clip = (x2 - (y2 - y1) // 2, cy)
+    clip = (x2 + (W * 28) // 1080 * 2, cy)  # скрепка сразу правее текстового поля
     mic = ((x2 + W) // 2, cy)
     return clip, mic
 

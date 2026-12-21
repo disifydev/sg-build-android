@@ -70,6 +70,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -268,16 +270,16 @@ fun Composer(
                     Column {
                     if (bar != null) Box(Modifier.padding(start = 6.dp, end = 4.dp, top = 6.dp)) { bar() }
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.Bottom) {
-                        SmallBtn("quickr", onTplToggle, tint = if (showTpl) Sg.c.primary else Sg.c.muted)
+                        SmallBtn("quickr", onTplToggle, "Быстрые ответы", tint = if (showTpl) Sg.c.primary else Sg.c.muted)
                         Box(Modifier.weight(1f).padding(start = 4.dp, top = 13.dp, bottom = 13.dp)) {
                             if (text.value.isEmpty()) T("Сообщение", body(16f), Sg.c.muted.copy(alpha = .8f))
                             BasicTextField(text.value, { text.value = it; repo.saveDraft(convId, it) }, textStyle = body(16f).copy(color = Sg.c.fg, lineHeight = 22.sp), maxLines = 6,
                                 cursorBrush = SolidColor(Sg.c.primary), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
                         }
                         AnimatedVisibility(has && !editing, enter = fadeIn(tween(160)) + androidx.compose.animation.expandHorizontally(tween(160)), exit = fadeOut(tween(120)) + androidx.compose.animation.shrinkHorizontally(tween(120))) {
-                            SmallBtn("clock", onLater)
+                            SmallBtn("clock", onLater, "Отправить позже")
                         }
-                        SmallBtn("clip", onAttach)
+                        SmallBtn("clip", onAttach, "Прикрепить файл")
                     }
                     }
                     rec.value?.let { r -> if (!r.circle) RecUi(r) { onRecDone(r, false) } }
@@ -285,6 +287,7 @@ fun Composer(
                 // круглая кнопка: микрофон / кружок / отправить (место под неё всегда есть, поле не наезжает)
                 val recNow = rec.value
                 Box(Modifier.size(48.dp).graphicsLayer { alpha = if (recNow != null) 0f else 1f }.clip(CircleShape).background(Sg.c.primary)
+                    .semantics { contentDescription = if (has) "Отправить" else if (circleMode) "Записать кружок" else "Записать голосовое" }
                     .pointerInput(has, circleMode) {
                         if (has) {
                             awaitEachGesture { awaitFirstDown(); val up = waitForUpOrCancellation(); if (up != null) onSend() }
@@ -336,8 +339,8 @@ fun Composer(
 }
 
 @Composable
-private fun SmallBtn(icon: String, onClick: () -> Unit, tint: Color = Sg.c.muted) {
-    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Ic(icon, tint, size = 22.dp) }
+private fun SmallBtn(icon: String, onClick: () -> Unit, label: String, tint: Color = Sg.c.muted) {
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = label, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Ic(icon, tint, size = 22.dp) }
 }
 
 /** Полоса записи поверх поля: мигающая точка, время, «Влево — отмена» или «Отмена» на замке. */
