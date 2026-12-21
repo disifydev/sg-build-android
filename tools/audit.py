@@ -305,11 +305,21 @@ def voice():
     _, by_field = composer()
     x, y = (mic[0][0], mic[0][1]) if mic else by_field if by_field else (int(W * .91), int(H * .955))
     note(f"  кнопка записи: {'найдена по подписи' if mic else 'рядом с полем ввода' if by_field else 'по координатам'} ({x},{y})")
-    p = subprocess.Popen(f"adb shell input swipe {x} {y} {x} {y} 4500", shell=True)
-    time.sleep(2.2)
+    # с 21.12 запись без удержания: касание пишет, в поле пауза, крестик и «Отправить»
+    tap(x, y, 2.2)
     shot("04_voice_recording")
-    p.wait(timeout=20)
-    time.sleep(2)
+    pz = nodes(r"^Пауза$", ("content-desc",))
+    note(f"  пауза в поле: {'есть' if pz else 'НЕТ'}")
+    if pz:
+        tap(pz[0][0], pz[0][1], 1.2)
+        shot("04a_voice_paused")
+        go = nodes(r"^Продолжить запись$", ("content-desc",))
+        if go:
+            tap(go[0][0], go[0][1], 1.5)
+    snd = nodes(r"^Отправить голосовое$", ("content-desc",))
+    note(f"  отправка голосового: {'есть' if snd else 'НЕТ'}")
+    if snd:
+        tap(snd[0][0], snd[0][1], 2)
     shot("04b_voice_after")
     errs = sh(f"adb logcat -d | grep -iE 'MediaRecorder|AudioRecord|SGREC' | tail -8", 30)
     if errs.strip():
@@ -320,10 +330,12 @@ step("Запись голосового (удержание кнопки)", voic
 
 
 def attach_camera():
-    clip = nodes(r"скрепк|вложен|attach|прикреп", ("content-desc",))
+    clip = nodes(r"^Вложения$|скрепк|attach|прикреп", ("content-desc",))
     by_field, _ = composer()
     x, y = (clip[0][0], clip[0][1]) if clip else by_field if by_field else (int(W * .75), int(H * .955))
-    tap(x, y, 2)
+    tap(x, y, 1.5)
+    shot("05_attach_menu")
+    tap_text(r"^Медиа$", 2)
     shot("05_attach_sheet")
     overflow_check("Лист вложений")
     if tap_text(r"^Камера$", 3):
