@@ -10,3 +10,4 @@ google-services.json
 *.jks
 *.keystore
 /app/screenshots/
+__pycache__/
