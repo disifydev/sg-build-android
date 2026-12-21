@@ -276,6 +276,8 @@ fun Composer(
             // запись без удержания: нажал и говоришь, пауза, крестик и отправка в поле
             val r = RecState(circleMode, System.currentTimeMillis()); r.locked = true; rec.value = r
         }
+        // «Назад» во время записи голосового отменяет запись, а не уходит из чата с включённым микрофоном
+        androidx.activity.compose.BackHandler(enabled = recVoice) { recNow?.let { it.cancelled = true; onRecDone(it, false) } }
         Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(fieldBg).animateContentSize(spring(dampingRatio = .85f, stiffness = 500f))) {
             Column {
                 if (bar != null && !recVoice) Box(Modifier.padding(start = 8.dp, end = 6.dp, top = 6.dp)) { bar() }
@@ -359,7 +361,7 @@ private fun RecBarV2(r: RecState, onCancel: () -> Unit, onSend: () -> Unit) {
         Spacer(Modifier.width(4.dp))
         SmallBtn(if (r.paused) "mic" else "pause", { r.togglePause() }, if (r.paused) "Продолжить запись" else "Пауза", tint = Sg.c.primary)
         Spacer(Modifier.width(4.dp))
-        Box(Modifier.size(44.dp).clip(CircleShape).background(Sg.c.primary).clickable(onClickLabel = "Отправить голосовое", onClick = onSend), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Sg.c.primary).semantics { contentDescription = "Отправить голосовое" }.clickable(onClick = onSend), contentAlignment = Alignment.Center) {
             Ic("send", Sg.c.onPrimary, size = 22.dp)
         }
     }
