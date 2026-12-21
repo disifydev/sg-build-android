@@ -208,7 +208,7 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
         // оплата внутри листа: вкладки снизу остаются, можно вернуться к галерее или файлам
         val c = repo.conv(convId)
         if (c == null) T("Чат не найден", body(14f), Sg.c.muted) else PaySheet(c.contactId, "paid", title = "Записать оплату", lockClient = true)
-    } else if (tab == "file") Column(Modifier.fillMaxWidth().height(330.dp)) {
+    } else if (tab == "file") Column(Modifier.fillMaxWidth().height(330.dp).verticalScroll(rememberScrollState())) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Sg.c.cHigh)) {
             FileRow("image", "Выбрать из галереи", "фото и видео без сжатия") { if (demo) repo.toast("В демо галерея не открывается") else pickFromPhone(true) }
             androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(start = 56.dp))
@@ -217,6 +217,18 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
             FileRow("camera", "Сфотографировать документ", "снимок уйдёт файлом") {
                 if (demo) repo.toast("В демо камера не открывается")
                 else perms.takePhoto { f -> if (f != null) { ov.closeSheet(); openMediaPrep(ov, convId, listOf(PrepItem(f, f.name, "image/jpeg")), files = true) } }
+            }
+        }
+        // недавно отправленные файлы под рукой: касание отправляет файл ещё раз в этот чат
+        val recent = remember { repo.state.value.conversations.flatMap { c -> c.messages.filter { it.isOut }.flatMap { it.attachments.orEmpty() } }
+            .filter { it.kind == "file" && it.mediaId != null }.distinctBy { it.name ?: it.mediaId }.take(8) }
+        if (recent.isNotEmpty()) {
+            T("Недавно отправленные", body(13f, FontWeight.Medium), Sg.c.muted, modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 6.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Sg.c.cHigh)) {
+                recent.forEachIndexed { i, a ->
+                    if (i > 0) androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(start = 56.dp))
+                    FileRow("file", a.name ?: "Файл", "отправить в этот чат") { ov.closeSheet(); repo.send(convId, "", attachments = listOf(a)) }
+                }
             }
         }
     } else if (tab == "tpl") Column(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(18.dp)).background(Sg.c.cHigh).verticalScroll(rememberScrollState())) {
