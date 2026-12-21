@@ -44,6 +44,31 @@ def dump():
     return None
 
 
+def edit_field():
+    root = dump()
+    if root is None:
+        return None
+    for n in root.iter("node"):
+        if n.get("class") == "android.widget.EditText":
+            m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+            if m:
+                x1, y1, x2, y2 = map(int, m.groups())
+                return (x1 + x2) // 2, (y1 + y2) // 2, (x1, y1, x2, y2)
+    return None
+
+
+def keyboard_check(name):
+    """Поле ввода должно оставаться над клавиатурой."""
+    ime = adb("dumpsys input_method | grep -m1 mInputShown")
+    f = edit_field()
+    win = adb("dumpsys window InputMethod | grep -m1 -E 'mFrame=|frame='")
+    m = re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", win)
+    kb_top = int(m.group(2)) if m else None
+    note(f"  {name}: клавиатура {'открыта' if 'true' in ime else 'не открылась'}, поле ввода y={f[2][1] if f else '?'}..{f[2][3] if f else '?'}, верх клавиатуры y={kb_top}")
+    if f and kb_top and f[2][3] > kb_top + 2:
+        note(f"  ! {name}: поле ввода уходит под клавиатуру")
+
+
 def nodes(pattern, attrs=("text", "content-desc")):
     root = dump()
     if root is None:
@@ -126,9 +151,17 @@ def launch(demo=True):
     time.sleep(6)
 
 
+TABS = ["Сводка", "Чаты", "Расписа", "Оплаты", "Ещё"]
+
+
 def nav(i, wait=2):
-    """Нижняя панель: 0 Сводка, 1 Чаты, 2 Расписание, 3 Оплаты, 4 Ещё."""
-    tap(int(W * (0.1 + 0.2 * i)), int(H * 0.955), wait)
+    """Нижняя панель приложения: 0 Сводка, 1 Чаты, 2 Расписание, 3 Оплаты, 4 Ещё (по подписи, не по координатам:
+    внизу экрана бывает системная панель «назад / домой»)."""
+    found = [n for n in nodes(f"^{TABS[i]}") if n[1] > H * 0.75]
+    if found:
+        tap(found[-1][0], found[-1][1] - 40, wait)
+    else:
+        note(f"  · вкладка {TABS[i]} не найдена по подписи")
 
 
 def open_chat(name="Анна Соколова"):
@@ -200,8 +233,11 @@ def chat():
     overflow_check("Переписка")
     jank("листание переписки", lambda: [swipe(W // 2, int(H * .3), W // 2, int(H * .8), 150, 0.4) for _ in range(5)] + [swipe(W // 2, int(H * .8), W // 2, int(H * .3), 150, 0.4) for _ in range(5)])
     # длинный текст в поле ввода: не должен вылезать за экран
-    if tap_text(r"Сообщение", 1.5):
+    f = edit_field()
+    if f:
+        tap(f[0], f[1], 2)
         shot("03a_keyboard")
+        keyboard_check("Переписка")
         adb("input text " + "Proverka_dlinnogo_soobshcheniya_bez_probelov_" * 3, 30)
         time.sleep(1)
         shot("03b_long_input")
@@ -310,8 +346,13 @@ def big_font():
     overflow_check("Чаты, шрифт 130%")
     open_chat()
     shot("09c_big_chat")
-    tap_text(r"Сообщение", 1.5)
-    shot("09c2_big_keyboard")
+    f = edit_field()
+    if f:
+        tap(f[0], f[1], 2)
+        adb("input text Proverka_bolshogo_shrifta_" * 4, 30)
+        time.sleep(1)
+        shot("09c2_big_keyboard")
+        keyboard_check("Переписка, шрифт 130%")
     back(0.8)
     overflow_check("Переписка, шрифт 130%")
     back()
@@ -384,9 +425,10 @@ def search_new():
     time.sleep(1.2)
     shot("13_search")
     back(0.8)
-    back(0.8)
-    # новая переписка / клиент (карандаш)
-    tap(int(W * .9), int(H * .86), 1.8)
+    if not nodes(r"^Все аккаунты$"):
+        back(0.8)
+    # новая переписка / клиент (карандаш над нижней панелью)
+    tap(int(W * .9), int(H * .82), 2.5)
     shot("14_new_chat")
     overflow_check("Новый клиент")
     back(0.8)

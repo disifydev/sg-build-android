@@ -124,7 +124,7 @@ fun Modifier.glassV1(shape: Shape, tint: Color? = null): Modifier {
 fun ChatScrimV1(top: Boolean, height: Dp, modifier: Modifier = Modifier) {
     val bg = CP.chatBg
     Box(modifier.fillMaxWidth().height(height).background(Brush.verticalGradient(
-        if (top) listOf(bg.copy(alpha = .94f), bg.copy(alpha = .7f), bg.copy(alpha = 0f)) else listOf(bg.copy(alpha = 0f), bg.copy(alpha = .7f), bg.copy(alpha = .94f)))))
+        if (top) listOf(bg, bg.copy(alpha = .9f), bg.copy(alpha = 0f)) else listOf(bg.copy(alpha = 0f), bg.copy(alpha = .7f), bg.copy(alpha = .94f)))))
 }
 
 /** Шапка: три капсулы 44 — назад, имя и статус ровно по центру (maxWidth 204), аватар с логотипом сети. В режиме выбора — «Выбрано: N». */

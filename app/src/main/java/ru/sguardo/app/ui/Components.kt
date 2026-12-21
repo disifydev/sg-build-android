@@ -1,5 +1,9 @@
 package ru.sguardo.app.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -118,9 +122,18 @@ fun SubTopBar(title: String, onBack: () -> Unit, scrolled: Boolean = false, back
     }
 }
 
+/** Подписи кнопок-иконок для TalkBack. */
+val ICON_LABELS = mapOf(
+    "x" to "Закрыть", "morev" to "Ещё", "edit" to "Изменить", "cal" to "Календарь", "trash" to "Удалить", "sliders" to "Фильтры",
+    "search" to "Поиск", "plus" to "Добавить", "pin" to "Закрепить", "folder" to "Папка", "chevR" to "Вперёд", "chevL" to "Назад",
+    "chatCheck" to "Выбрать чаты", "bell" to "Уведомления", "arrowL" to "Назад", "archive" to "Архив",
+)
+
 @Composable
 fun IconBtn(icon: String, onClick: () -> Unit, tint: Color = Sg.c.fg, size: Dp = 48.dp, iconSize: Dp = 24.dp, badge: Int = 0, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    // подпись для TalkBack и автотестов: у кнопок-иконок раньше не было ни одной подписи
+    Box(modifier.size(size).clip(CircleShape).clickable(onClick = onClick, onClickLabel = ICON_LABELS[icon])
+        .semantics { contentDescription = ICON_LABELS[icon] ?: icon; role = androidx.compose.ui.semantics.Role.Button }, contentAlignment = Alignment.Center) {
         Ic(icon, tint, size = iconSize)
         if (badge > 0) Badge(badge, Modifier.align(Alignment.TopEnd).offset((-8).dp, 8.dp))
     }
@@ -147,6 +160,15 @@ fun MeButton(name: String, onClick: () -> Unit) {
  *  выбранный — secondaryContainer; счётчик 20dp. check — галочка у выбранного (период в «Сводке»). Ширина сегментов — по тексту. */
 @Composable
 fun Seg(options: List<Triple<String, String, Int>>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, hpad: Dp = 16.dp, check: Boolean = false) {
+    // при крупном системном шрифте подписи растут не больше чем на 15%: иначе «Непрочитанные» и «Ждут ответа» обрезаются
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, minOf(d.fontScale, 1.15f))) {
+        SegInner(options, selected, onSelect, modifier, hpad, check)
+    }
+}
+
+@Composable
+private fun SegInner(options: List<Triple<String, String, Int>>, selected: String, onSelect: (String) -> Unit, modifier: Modifier, hpad: Dp, check: Boolean) {
     val shape = RoundedCornerShape(20.dp)
     val weights = options.map { (_, l, n) -> l.length + 6f + (if (n > 0) 3.5f else 0f) + (if (check) 2.5f else 0f) }
     Row(modifier.fillMaxWidth().padding(horizontal = hpad).height(40.dp).clip(shape).border(1.dp, Sg.c.outline, shape)) {
