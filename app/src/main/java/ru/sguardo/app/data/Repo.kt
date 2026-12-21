@@ -255,6 +255,14 @@ class Repo private constructor(val ctx: Context) {
         scope.launch { runCatching { api.get<ModulesResponse>("/api/me/modules/") }.getOrNull()?.let { modules.value = it.modules } }
     }
 
+    /** Оплата подписки (только Россия, см. Region): сервер создаёт платёж в ЮKassa и отдаёт адрес страницы оплаты. */
+    suspend fun checkout(plan: String, period: String): String? {
+        val email = account.value?.email ?: user.value?.email
+        if (demo.value || email.isNullOrBlank()) { toast("В демо оплата не нужна"); return null }
+        return try { api.post<CheckoutResponse>("/api/billing/checkout/", obj("email" to email, "plan" to plan, "period" to period)).url.ifBlank { null } }
+        catch (e: Exception) { toast(friendly(e)); null }
+    }
+
     /** Расшифровка голосового или кружка (ИИ на сервере). null — ошибка, тост уже показан. */
     suspend fun transcribe(messageId: String): Transcript? {
         if (demo.value) { kotlinx.coroutines.delay(700); return Transcript("Добрый день! Хотела уточнить: можно перенести встречу на четверг, на семь вечера? И пришлите, пожалуйста, ссылку на оплату.", "ru") }

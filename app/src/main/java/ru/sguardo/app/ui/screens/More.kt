@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import ru.sguardo.app.data.Region
+import ru.sguardo.app.data.AccountInfo
 import ru.sguardo.app.data.Clock
 import ru.sguardo.app.data.Fmt
 import ru.sguardo.app.data.Notif
@@ -81,6 +83,7 @@ import ru.sguardo.app.ui.PALF
 import ru.sguardo.app.ui.ProdRow
 import ru.sguardo.app.ui.Radio
 import ru.sguardo.app.ui.SField
+import ru.sguardo.app.ui.Seg
 import ru.sguardo.app.ui.Sect
 import ru.sguardo.app.ui.SgSwitch
 import ru.sguardo.app.ui.SheetTitle
@@ -198,6 +201,7 @@ fun AccountScreen() {
             }
             Grp { Gi("Сотрудники", st.team.joinToString(", ") { it.name.split(" ").first() }.ifBlank { "Только вы" }, "users", onClick = { nav.go("staff") }) { Chev() } }
             VGap(12.dp)
+            PlanRow(acc, user?.isOwner != false)
             Grp {
                 Gi("Имя и фото", "Как вас видят сотрудники", "user", onClick = { ov.openSheet { RenameSheet(user?.name ?: "") } }) { Chev() }
                 Gi("Почта для входа", user?.email ?: acc?.email ?: "", "mail", onClick = { repo.toast("Почта меняется в кабинете на сайте") }) { Chev() }
@@ -211,6 +215,79 @@ fun AccountScreen() {
                 })
             }
             VGap(40.dp)
+        }
+    }
+}
+
+private val PLAN_NAMES = mapOf("free" to "Бесплатный", "start" to "Старт", "team" to "Команда", "business" to "Бизнес")
+/** Цены как на сайте (offers.ts): за месяц, год со скидкой 20%. Точную сумму показывает страница оплаты. */
+private val PLAN_PRICES = listOf(Triple("start", "Старт", 1490L), Triple("team", "Команда", 3990L), Triple("business", "Бизнес", 9900L))
+
+private fun isoDay(iso: String?): String? = iso?.let { runCatching { Fmt.dayMonth(java.time.Instant.parse(it).toEpochMilli()) }.getOrNull() }
+
+/** Тариф кабинета. Оплата картой только в России (Region): в других странах строка лишь показывает тариф, без оплаты и без ссылок. */
+@Composable
+private fun PlanRow(acc: AccountInfo?, owner: Boolean) {
+    val repo = LocalRepo.current; val ov = LocalOv.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ru = remember { Region.isRussia(ctx) }
+    val demo by repo.demo.collectAsState()
+    // вернулись из браузера после оплаты: тариф перечитываем
+    val owner2 = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner2) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) repo.loadAccount() }
+        owner2.lifecycle.addObserver(obs); onDispose { owner2.lifecycle.removeObserver(obs) }
+    }
+    if (acc == null) return
+    val name = PLAN_NAMES[acc.plan ?: ""] ?: acc.plan ?: "—"
+    val until = isoDay(acc.paidUntil); val trial = isoDay(acc.trialEndsAt)
+    val sub = when {
+        acc.status == "readonly" -> "Срок закончился, кабинет только для чтения"
+        until != null -> "Оплачен до $until"
+        trial != null -> "Пробный период до $trial"
+        else -> null
+    }
+    val canPay = ru && owner && !demo
+    Grp {
+        Gi("Тариф: $name", sub, "card", onClick = if (canPay) ({ ov.openSheet { PlanSheet(acc.plan) } }) else null) { if (canPay) Chev() }
+    }
+    if (ru && !owner && !demo) Hint("Тариф оплачивает владелец кабинета")
+    VGap(12.dp)
+}
+
+@Composable
+private fun ColumnScope.PlanSheet(cur: String?) {
+    val repo = LocalRepo.current; val ov = LocalOv.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var plan by remember { mutableStateOf(cur?.takeIf { p -> PLAN_PRICES.any { it.first == p } } ?: "start") }
+    var period by remember { mutableStateOf("month") }
+    var busy by remember { mutableStateOf(false) }
+    SheetTitle("Оплата тарифа")
+    Seg(listOf(Triple("month", "На месяц", 0), Triple("year", "На год −20%", 0)), period, { period = it }, hpad = 0.dp)
+    VGap(10.dp)
+    PLAN_PRICES.forEach { (k, n, rub) ->
+        val sum = if (period == "year") Math.round(rub * 12 * .8) else rub
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(18.dp))
+            .background(if (plan == k) Sg.c.primary.copy(alpha = .12f) else Sg.c.cLow)
+            .border(if (plan == k) 1.5.dp else 0.dp, if (plan == k) Sg.c.primary else Color.Transparent, RoundedCornerShape(18.dp))
+            .clickable { plan = k }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(n, body(16f, FontWeight.Medium), modifier = Modifier.weight(1f))
+            T(Fmt.rub(sum) + if (period == "year") " в год" else " в месяц", body(14f), Sg.c.muted)
+        }
+    }
+    T("Оплата картой через ЮKassa. После оплаты вернитесь в приложение, тариф обновится сам.", body(12.5f), Sg.c.muted, modifier = Modifier.padding(top = 10.dp))
+    VGap(16.dp)
+    Btn(if (busy) "Открываем оплату…" else "Оплатить картой", icon = "card", wide = true, enabled = !busy) {
+        busy = true
+        scope.launch {
+            val url = repo.checkout(plan, period)
+            busy = false
+            if (url != null && url.startsWith("https://")) {
+                ov.closeSheet()
+                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                    .onFailure { repo.toast("Не нашли браузер, чтобы открыть оплату") }
+            }
         }
     }
 }
