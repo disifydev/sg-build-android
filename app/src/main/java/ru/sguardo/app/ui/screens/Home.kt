@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -128,6 +129,7 @@ fun HomeScreen() {
             }
         }
         Chart(remember(st) { inboxByDay(st) })
+        ChannelsCard(st, ui.period)
         val todo = remember(st) {
             val end = Clock.startOfDay(Clock.today().plusDays(1))
             st.reminders.filter { !it.done && parseIso(it.at) < end }.sortedBy { parseIso(it.at) }.take(8)
@@ -222,3 +224,47 @@ private fun Chart(data: List<Pair<Int, Int>>) {
 
 @Composable
 fun Sz(w: Dp, h: Dp) = Spacer(Modifier.size(w, h))
+
+/** «Каналы»: откуда пишут клиенты за период (доля входящих по соцсетям) и самое загруженное время, как в iOS. */
+@Composable
+private fun ChannelsCard(st: ru.sguardo.app.data.AppState, period: String) {
+    val data = remember(st, period) {
+        val from = when (period) { "today" -> ru.sguardo.app.ui.dayStart(0); "week" -> ru.sguardo.app.ui.dayStart(6); else -> ru.sguardo.app.ui.dayStart(29) }
+        val nets = mutableMapOf<String, Int>(); val hours = IntArray(24); var total = 0
+        st.conversations.forEach { c -> c.messages.forEach { m ->
+            val t = ru.sguardo.app.data.parseIso(m.at)
+            if (!m.isOut && t >= from) { nets[c.network] = (nets[c.network] ?: 0) + 1; hours[Clock.local(t).hour]++; total++ }
+        } }
+        var best = 0; var bestH = -1
+        for (h in 0..21) { val v = hours[h] + hours[h + 1] + hours[h + 2]; if (v > best) { best = v; bestH = h } }
+        Triple(nets.entries.sortedByDescending { it.value }.map { it.key to it.value }, total, bestH)
+    }
+    val (nets, total, peak) = data
+    val title = when (period) { "today" -> "Каналы сегодня"; "week" -> "Каналы этой недели"; else -> "Каналы этого месяца" }
+    val grow = remember(period) { Animatable(0f) }
+    LaunchedEffect(period) { grow.animateTo(1f, tween(600, easing = EaseM3)) }
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp).clip(RoundedCornerShape(20.dp)).background(Sg.c.cLow).padding(16.dp)) {
+        T(title, disp(15))
+        T("$total ${Fmt.plural(total, "входящее сообщение", "входящих сообщения", "входящих сообщений")}", body(12.5f), Sg.c.muted, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+        if (nets.isEmpty()) T("Входящих пока нет", body(14f), Sg.c.muted)
+        nets.forEach { (net, n) ->
+            val share = n.toFloat() / total.coerceAtLeast(1)
+            Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                ru.sguardo.app.ui.NetDot(net, 20.dp)
+                Spacer(Modifier.width(10.dp))
+                T(ru.sguardo.app.ui.Nets.name(net), body(14.5f), maxLines = 1, modifier = Modifier.width(92.dp))
+                Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Sg.c.fg.copy(alpha = .08f))) {
+                    Box(Modifier.fillMaxWidth(maxOf(.03f, share) * grow.value).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(ru.sguardo.app.ui.netBrush(net)))
+                }
+                T("${(share * 100).roundToInt()}%", body(14f), Sg.c.muted, align = TextAlign.End, modifier = Modifier.width(48.dp))
+            }
+        }
+        if (peak >= 0 && total > 0) {
+            androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(vertical = 10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ru.sguardo.app.ui.Ic("clock", Sg.c.muted, size = 14.dp); Spacer(Modifier.width(6.dp))
+                T("Самое загруженное время: с %02d:00 до %02d:00".format(peak, peak + 3), body(13f), Sg.c.muted)
+            }
+        }
+    }
+}
