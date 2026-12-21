@@ -235,7 +235,7 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
         }
     } else if (tab == "tpl") Column(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(18.dp)).background(Sg.c.cHigh).verticalScroll(rememberScrollState())) {
         val tpls = repo.state.value.templates
-        if (tpls.isEmpty()) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { T("Шаблонов пока нет: их добавляют в кабинете на сайте", body(14f), Sg.c.muted, align = androidx.compose.ui.text.style.TextAlign.Center) }
+        FileRow("plus", if (tpls.isEmpty()) "Создать шаблон" else "Изменить шаблоны", "создайте, измените или удалите") { ov.openSheet { TemplatesSheet { t -> onText(t) } } }
         tpls.forEachIndexed { i, t ->
             if (i > 0) androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(start = 16.dp))
             Column(Modifier.fillMaxWidth().clickable { ov.closeSheet(); onText(t.text) }.padding(horizontal = 16.dp, vertical = 12.dp)) {

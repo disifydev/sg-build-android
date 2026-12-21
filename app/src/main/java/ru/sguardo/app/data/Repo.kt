@@ -902,6 +902,9 @@ object DemoReducer {
                 if (c.contactId != a.s("contactId")) c else c.copy(meta = c.meta.orEmpty().toMutableMap().also { m -> if (a.b("blocked")) m["blocked"] = "1" else m.remove("blocked") })
             })
             "move" -> s.copy(contacts = s.contacts.map { if (it.id == a.s("contactId")) it.copy(folderId = a.s("folderId")) else it })
+            "addTemplate" -> s.copy(templates = s.templates + Template("t${System.nanoTime()}", a.s("title") ?: "", a.s("text") ?: ""))
+            "updateTemplate" -> s.copy(templates = s.templates.map { if (it.id == a.s("id")) it.copy(title = a.s("title") ?: it.title, text = a.s("text") ?: it.text) else it })
+            "removeTemplate" -> s.copy(templates = s.templates.filter { it.id != a.s("id") })
             "setNote" -> s.copy(contacts = s.contacts.map { if (it.id == a.s("contactId")) it.copy(note = a.s("note")) else it })
             "setAssignee" -> s.copy(contacts = s.contacts.map { if (it.id == a.s("contactId")) it.copy(assignee = a.s("name")) else it })
             "updateContact" -> s.copy(contacts = s.contacts.map { c ->

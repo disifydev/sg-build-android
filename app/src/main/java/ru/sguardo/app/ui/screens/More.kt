@@ -144,6 +144,7 @@ fun MoreScreen() {
         Spacer(Modifier.height(18.dp))
         Grp {
             Gi("Клиенты", icon = "users", value = "${st.contacts.size}", onClick = { nav.go("clients") }) { Chev() }
+            Gi("Шаблоны ответов", icon = "bolt", value = "${st.templates.size}", onClick = { ov.openSheet { TemplatesSheet() } }) { Chev() }
             Gi(if (tutor) "Папки и классы" else "Папки", icon = "sliders", value = if (tutor) "${st.folders.size} · $kl" else "${st.folders.size}", onClick = { nav.go("folders") }) { Chev() }
             if (mods?.partners == true || user?.features?.partners == true) Gi("Партнёры", icon = "users", onClick = { nav.go("partners") }) { Chev() }
             val s = acc?.sessions ?: 1

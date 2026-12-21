@@ -253,9 +253,11 @@ fun Composer(
         AnimatedVisibility(showTpl, enter = fadeIn(tween(250)) + slideInVertically(tween(250)) { it / 2 }, exit = fadeOut(tween(180))) {
             Box(Modifier.padding(horizontal = 2.dp)) {
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (st.templates.isEmpty()) item {
-                        Box(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(fieldBg).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                            T("Шаблонов пока нет: их добавляют в кабинете на сайте", body(14f), Sg.c.muted, maxLines = 1)
+                    // шаблоны создаются и правятся прямо здесь: первая плашка открывает список
+                    item {
+                        Box(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(fieldBg).clickable { ov.openSheet { TemplatesSheet { t -> text.value = t; repo.saveDraft(convId, t); onTplToggle() } } }
+                            .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                            T(if (st.templates.isEmpty()) "+ Создать шаблон" else "Все шаблоны", body(14f, FontWeight.Medium), Sg.c.primary, maxLines = 1)
                         }
                     }
                     items(st.templates.size) { i ->
