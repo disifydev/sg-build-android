@@ -317,7 +317,7 @@ fun Composer(
                                     waitForUpOrCancellation()
                                 }
                             }, contentAlignment = Alignment.Center) {
-                            AnimatedContent(if (has) (if (editing) "check" else "send") else if (circleMode) "vcirc" else "mic", transitionSpec = {
+                            AnimatedContent(if (has) (if (editing) "check" else "send") else if (circleMode) "vround" else "mic", transitionSpec = {
                                 (scaleIn(spring(dampingRatio = .55f, stiffness = 500f)) + fadeIn()) togetherWith (scaleOut(tween(150)) + fadeOut(tween(150)))
                             }, label = "send") { k -> Ic(k, Sg.c.onPrimary, size = 22.dp) }
                         }
@@ -328,16 +328,41 @@ fun Composer(
     }
 }
 
-/** Меню скрепки: камера, медиа, файлы, шаблоны, отложенное сообщение. */
+/** Меню скрепки: открывается вплотную над полем, от левого края поля, прямо над скрепкой. */
 @Composable
 private fun AttachMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
-    androidx.compose.material3.DropdownMenu(open, onClose, containerColor = Sg.c.c, shape = RoundedCornerShape(20.dp)) {
-        MenuItem("Камера", "camera") { onPick("camera") }
-        MenuItem("Медиа", "image") { onPick("gallery") }
-        MenuItem("Файлы", "file") { onPick("file") }
-        androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(horizontal = 12.dp))
-        MenuItem("Шаблоны", "quickr") { onPick("tpl") }
-        MenuItem("Отложенное сообщение", "clock") { onPick("later") }
+    val vis = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    vis.targetState = open
+    if (!vis.currentState && !vis.targetState) return
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    // кнопка скрепки стоит в 6dp от левого края поля и в 8dp от верхнего; меню встаёт на 6dp выше поля
+    val dx = with(d) { 6.dp.roundToPx() }
+    val dy = with(d) { 14.dp.roundToPx() }
+    val pos = remember(dx, dy) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset =
+                androidx.compose.ui.unit.IntOffset((anchorBounds.left - dx).coerceAtLeast(0), (anchorBounds.top - dy - popupContentSize.height).coerceAtLeast(0))
+        }
+    }
+    androidx.compose.ui.window.Popup(popupPositionProvider = pos, onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        val origin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+        androidx.compose.animation.AnimatedVisibility(vis,
+            enter = fadeIn(tween(140)) + scaleIn(tween(180), initialScale = .85f, transformOrigin = origin),
+            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = .9f, transformOrigin = origin)) {
+            androidx.compose.material3.Surface(shape = RoundedCornerShape(20.dp), color = Sg.c.c, shadowElevation = 6.dp,
+                modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    MenuItem("Камера", "camera") { onPick("camera") }
+                    MenuItem("Медиа", "image") { onPick("gallery") }
+                    MenuItem("Файлы", "file") { onPick("file") }
+                    androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(horizontal = 12.dp))
+                    MenuItem("Шаблоны", "quickr") { onPick("tpl") }
+                    MenuItem("Отложенное сообщение", "clock") { onPick("later") }
+                }
+            }
+        }
     }
 }
 
@@ -416,13 +441,13 @@ private fun BigMic(r: RecState, modifier: Modifier, onSend: () -> Unit) {
         Column(Modifier.offset(x = 19.dp, y = (-(if (r.locked) 112 else 94)).dp + (r.dy * .75f).coerceAtLeast(-56f).dp).size(46.dp, lockH)
             .clip(RoundedCornerShape(23.dp)).background(Sg.c.cHigh).clickable(enabled = r.locked) { r.togglePause() },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceAround) {
-            AnimatedContent(if (!r.locked) "lockO" else if (r.paused) (if (r.circle) "vcirc" else "mic") else "pause", label = "lk") { k -> Ic(k, Sg.c.fg, size = if (r.locked) 20.dp else 16.dp) }
+            AnimatedContent(if (!r.locked) "lockO" else if (r.paused) (if (r.circle) "vround" else "mic") else "pause", label = "lk") { k -> Ic(k, Sg.c.fg, size = if (r.locked) 20.dp else 16.dp) }
             if (!r.locked) Ic("chevU", Sg.c.fg, size = 13.dp, modifier = Modifier.offset(y = up.dp))
         }
         Box(Modifier.size(84.dp).offset { IntOffset((r.dx * .55f * density).roundToInt(), (r.dy * .6f * density).roundToInt()) }, contentAlignment = Alignment.Center) {
             Box(Modifier.size(84.dp).graphicsLayer { val k = 1f + lvl.value * .35f; scaleX = k; scaleY = k }.background(Sg.c.teal.copy(alpha = .26f), CircleShape))
             Box(Modifier.size(84.dp).clip(CircleShape).background(Sg.c.primary).clickable(enabled = r.locked, onClick = onSend), contentAlignment = Alignment.Center) {
-                Ic(if (r.locked) "send" else if (r.circle) "vcirc" else "mic", Sg.c.onPrimary, size = 28.dp)
+                Ic(if (r.locked) "send" else if (r.circle) "vround" else "mic", Sg.c.onPrimary, size = 28.dp)
             }
         }
     }

@@ -23,7 +23,7 @@ private val IC: Map<String, List<String>> = mapOf(
     "users" to listOf("P:M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "C:9,7,4", "P:M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"),
     "card" to listOf("R:2,5,20,14,3", "P:M2 10h20M6 15h4"),
     "cal" to listOf("R:3,4,18,18,3", "P:M16 2v4M8 2v4M3 10h18"),
-    "send" to listOf("P:M22 2 11 13M22 2l-7 20-4-9-9-4z"),
+    "send" to listOf("Pb:M12 19.5V5M5.8 11.2 12 5l6.2 6.2"),
     "shield" to listOf("P:M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"),
     "ell" to listOf("C:12,12,9.5", "Cf:7.8,12,.9", "Cf:12,12,.9", "Cf:16.2,12,.9"),
     "more" to listOf("Cfn:5,12,1.7", "Cfn:12,12,1.7", "Cfn:19,12,1.7"),
@@ -35,7 +35,7 @@ private val IC: Map<String, List<String>> = mapOf(
     "chevU" to listOf("P:m18 15-6-6-6 6"),
     "arrowL" to listOf("P:M20 12H4M11 19l-7-7 7-7"),
     "mic" to listOf("R:9,2,6,12,3", "P:M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"),
-    "clip" to listOf("P:m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l8.6-8.6A4 4 0 1 1 18 8.8l-8.6 8.6a2 2 0 0 1-2.8-2.8l8.5-8.5"),
+    "clip" to listOf("P:M15.5 7.5 8.6 14.4a1.9 1.9 0 0 0 2.7 2.7l7.1-7.1a3.9 3.9 0 0 0-5.5-5.5l-7.2 7.2a5.9 5.9 0 0 0 8.3 8.3l6.5-6.5"),
     "clock" to listOf("C:12,12,9.5", "P:M12 6.5V12l3.5 2"),
     "bolt" to listOf("P:M13 2 3 14h9l-1 8 10-12h-9z"),
     "check" to listOf("P:M20 6 9 17l-5-5"),
@@ -93,7 +93,7 @@ private val IC: Map<String, List<String>> = mapOf(
     "folder" to listOf("P:M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"),
     "folderEdit" to listOf("P:M11 20H5.5A2.5 2.5 0 0 1 3 17.5v-10A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v1", "P:M19.2 13.3a1.6 1.6 0 0 1 2.3 2.3L17 20.1l-3 .8.8-3z"),
     "chatCheck" to listOf("P:M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.6-5A8.5 8.5 0 1 1 21 11.5z", "P:M8.5 11.8l2.3 2.3 4.7-4.8"),
-    "quickr" to listOf("P:M20 11V5.5A1.5 1.5 0 0 0 18.5 4h-13A1.5 1.5 0 0 0 4 5.5V20l3.6-3H12", "P:m18 13-3 4.5h3.5L17 22"),
+    "quickr" to listOf("P:M13.2 2.8 5.4 13.1a.6.6 0 0 0 .5 1H11l-1.2 7.1 7.8-10.3a.6.6 0 0 0-.5-1H12l1.2-7.1z"),
     "doc" to listOf("P:M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "P:M14 3v5h5"),
     "logout" to listOf("P:M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4", "P:M9.5 16.5 5 12l4.5-4.5M5 12h11"),
     "globe" to listOf("C:12,12,9.5", "P:M2.5 12h19M12 2.5c2.6 2.6 3.8 6 3.8 9.5s-1.2 6.9-3.8 9.5c-2.6-2.6-3.8-6-3.8-9.5s1.2-6.9 3.8-9.5z"),
@@ -106,6 +106,7 @@ private val IC: Map<String, List<String>> = mapOf(
     "receipt" to listOf("P:M6 3h12v18l-3-2-3 2-3-2-3 2z", "P:M9 8h6M9 12h6"),
     "sms" to listOf("P:M4 5h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-4 3V6a1 1 0 0 1 1-1z"),
     "devices" to listOf("R:7,2.5,10,19,2.5", "P:M11 18.5h2"),
+    "vround" to listOf("C:12,12,9.5", "R:6.3,9.2,8.2,5.6,1.3", "P:m14.5 11 3.1-1.6v5.2l-3.1-1.6"),
     "voice" to listOf("R:9,3,6,11,3", "P:M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"),
 )
 
@@ -135,7 +136,7 @@ fun icon(name: String, stroke: Float = 1.9f): ImageVector = cache.getOrPut("$nam
             pathData = PathParser().parsePathString(d).toNodes(),
             fill = if (fill) SolidColor(Color.Black) else null,
             stroke = if (noStroke) null else SolidColor(Color.Black),
-            strokeLineWidth = stroke,
+            strokeLineWidth = if (head.contains('b')) stroke * 1.35f else stroke,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
         )
