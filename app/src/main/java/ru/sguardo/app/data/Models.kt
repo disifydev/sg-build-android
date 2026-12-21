@@ -240,6 +240,9 @@ data class AccountInfo(
 )
 
 @Serializable
+data class CheckoutResponse(val url: String = "", val order: String = "")
+
+@Serializable
 data class UploadResponse(val attachment: Attachment)
 
 @Serializable
