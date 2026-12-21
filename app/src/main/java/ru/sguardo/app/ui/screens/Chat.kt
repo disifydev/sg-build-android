@@ -324,6 +324,7 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                     onLater = { if (text.value.isBlank()) repo.toast("Сначала напишите сообщение") else openLater(ov, repo, ctx, id, text.value.trim(), reply) { text.value = ""; repo.saveDraft(id, ""); reply = null } },
                     rec = rec, onRecDone = finishRec, editing = isEdit,
                     onAttachKind = { k -> when (k) {
+                        "camera" -> openSgCamera(ov, id) { openAttach(ov, repo, perms, ctx, id, onText = { t -> text.value = t; repo.saveDraft(id, t) }) { tpl = true } }
                         "later" -> if (text.value.isBlank()) repo.toast("Напишите сообщение, потом выберите, когда отправить") else openLater(ov, repo, ctx, id, text.value.trim(), reply) { text.value = ""; repo.saveDraft(id, ""); reply = null }
                         else -> openAttach(ov, repo, perms, ctx, id, onText = { t -> text.value = t; repo.saveDraft(id, t) }, start = k) { tpl = true }
                     } })

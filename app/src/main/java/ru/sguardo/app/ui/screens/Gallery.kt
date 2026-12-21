@@ -149,7 +149,7 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
     var albums by remember { mutableStateOf<List<GAlbum>>(emptyList()) }
     var album by remember { mutableStateOf<GAlbum?>(null) }
     var albumMenu by remember { mutableStateOf(false) }
-    var camMenu by remember { mutableStateOf(start == "camera" && !repo.demo.value) }
+    var camMenu by remember { mutableStateOf(false) }
     var sendMenu by remember { mutableStateOf(false) }
     var opts by remember { mutableStateOf(SendOpts()) }
     val grid = rememberLazyGridState()
@@ -270,7 +270,8 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
             // камера первой клеткой: снять фото или видео
             Box(Modifier.aspectRatio(1f).background(Color(0xFF1C2524)).clickable {
                 if (demo) { repo.toast("В демо камера для фото не открывается"); return@clickable }
-                camMenu = true
+                // своя камера Sguardo: касание фото, удержание видео; кнопка галереи возвращает сюда
+                ov.closeSheet(); openSgCamera(ov, convId) { ov.openSheet { AttachSheet(convId, onTemplate, onText) } }
             }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Ic("camera", Color.White, size = 28.dp); Spacer(Modifier.height(4.dp)); T("Камера", body(12f, FontWeight.Medium), Color.White.copy(alpha = .85f)) }
                 androidx.compose.material3.DropdownMenu(camMenu, { camMenu = false }) {
