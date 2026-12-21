@@ -20,6 +20,12 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: "34", profile: "pixel_6", tag: "pixel6" }
+          - { api: "28", profile: "Nexus 4", tag: "small" }
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +43,13 @@ jobs:
           sed -i 's/if (demo) { repo.toast("В демо камера для фото не открывается"); return@clickable }//' app/src/main/java/ru/sguardo/app/ui/screens/Gallery.kt
           grep -c 'В демо камера для фото' app/src/main/java/ru/sguardo/app/ui/screens/Gallery.kt || true
 
+      - name: Отпечаток проекта Firebase в приложении (для сверки с сервером, без самого id)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          [ -n "$GOOGLE_SERVICES_JSON" ] || { echo "секрета нет"; exit 0; }
+          echo "$GOOGLE_SERVICES_JSON" | base64 -d | python3 -c 'import json,sys,hashlib; print("отпечаток:", hashlib.sha256(json.load(sys.stdin)["project_info"]["project_id"].encode()).hexdigest()[:8])'
+
       - name: Сборка debug APK
         run: gradle :app:assembleDebug --stacktrace
 
@@ -49,10 +62,10 @@ jobs:
       - name: Аудит на эмуляторе
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api || '34' }}
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: ${{ matrix.profile }}
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back virtualscene -camera-front emulated
           script: python3 tools/audit.py app/build/outputs/apk/debug/app-debug.apk audit-out
@@ -70,7 +83,7 @@ jobs:
           rm -f audit-out/logcat.txt
           mkdir -p /tmp/a && cp -r audit-out/. /tmp/a/
           cd /tmp/a
-          git init -q && git checkout -q -b audit-shots
+          git init -q && git checkout -q -b audit-shots-${{ matrix.tag }}
           git config user.name "sguardo-ci" && git config user.email "ci@users.noreply.github.com"
-          git add -A && git commit -q -m "Аудит ${GITHUB_SHA::7} API ${{ inputs.api || '34' }}"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" audit-shots
+          git add -A && git commit -q -m "Аудит ${GITHUB_SHA::7} API ${{ matrix.api }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" audit-shots-${{ matrix.tag }}

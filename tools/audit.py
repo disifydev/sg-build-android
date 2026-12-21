@@ -126,6 +126,19 @@ def launch(demo=True):
     time.sleep(6)
 
 
+def nav(i, wait=2):
+    """Нижняя панель: 0 Сводка, 1 Чаты, 2 Расписание, 3 Оплаты, 4 Ещё."""
+    tap(int(W * (0.1 + 0.2 * i)), int(H * 0.955), wait)
+
+
+def open_chat(name="Анна Соколова"):
+    for _ in range(3):
+        time.sleep(1.2)
+        if tap_text(f"^{name}$", 2.5) and not nodes(r"^Все аккаунты$"):
+            return True
+    return False
+
+
 def step(title, fn):
     note(f"\n## {title}")
     t = time.time()
@@ -165,7 +178,7 @@ step("Первый запуск и вход в демо", first_run)
 
 
 def chats():
-    tap_text(r"^Чаты$", 2)
+    nav(1)
     shot("02_chats")
     overflow_check("Чаты")
     jank("листание чатов", lambda: [swipe(W // 2, int(H * .8), W // 2, int(H * .25), 120, 0.5) for _ in range(6)] + [swipe(W // 2, int(H * .25), W // 2, int(H * .85), 120, 0.5) for _ in range(6)])
@@ -181,13 +194,14 @@ step("Чаты: список, фильтры, плавность", chats)
 
 
 def chat():
-    if not tap_text(r"^Анна Соколова$", 2.5):
-        tap(W // 2, int(H * .2), 2.5)
+    nav(1)
+    note(f"  переписка открылась: {'да' if open_chat() else 'НЕТ'}")
     shot("03_chat")
     overflow_check("Переписка")
     jank("листание переписки", lambda: [swipe(W // 2, int(H * .3), W // 2, int(H * .8), 150, 0.4) for _ in range(5)] + [swipe(W // 2, int(H * .8), W // 2, int(H * .3), 150, 0.4) for _ in range(5)])
     # длинный текст в поле ввода: не должен вылезать за экран
-    if tap_text(r"^Сообщение$", 1):
+    if tap_text(r"Сообщение", 1.5):
+        shot("03a_keyboard")
         adb("input text " + "Proverka_dlinnogo_soobshcheniya_bez_probelov_" * 3, 30)
         time.sleep(1)
         shot("03b_long_input")
@@ -243,7 +257,7 @@ step("Вложения и камера", attach_camera)
 
 
 def folders():
-    tap_text(r"^Ещё$", 1.5)
+    nav(4)
     shot("06_more")
     overflow_check("Ещё")
     tap_text(r"Папки и классы", 2)
@@ -275,10 +289,12 @@ step("Папки: переименование, классы", folders)
 
 
 def tabs():
-    for t in ["Сводка", "Расписание", "Оплаты"]:
-        if tap_text(f"^{t}$", 2):
-            shot(f"08_{t}")
-            overflow_check(t)
+    for i, t in [(0, "Сводка"), (2, "Расписание"), (3, "Оплаты")]:
+        nav(i)
+        shot(f"08_{t}")
+        overflow_check(t)
+        swipe(W // 2, int(H * .8), W // 2, int(H * .3), 300, 1)
+        shot(f"08_{t}_низ")
 
 
 step("Сводка, Расписание, Оплаты", tabs)
@@ -289,14 +305,18 @@ def big_font():
     launch(demo=True)
     shot("09_big_home")
     overflow_check("Сводка, шрифт 130%")
-    tap_text(r"^Чаты$", 2)
+    nav(1)
     shot("09b_big_chats")
     overflow_check("Чаты, шрифт 130%")
-    tap(W // 2, int(H * .2), 2.5)
+    open_chat()
     shot("09c_big_chat")
+    tap_text(r"Сообщение", 1.5)
+    shot("09c2_big_keyboard")
+    back(0.8)
     overflow_check("Переписка, шрифт 130%")
     back()
-    tap_text(r"^Ещё$", 1.5)
+    back()
+    nav(4)
     shot("09d_big_more")
     overflow_check("Ещё, шрифт 130%")
     tap_text(r"Папки и классы", 2)
@@ -312,14 +332,97 @@ def dark():
     adb("cmd uimode night yes")
     launch(demo=True)
     shot("10_dark_home")
-    tap_text(r"^Чаты$", 2)
+    nav(1)
     shot("10b_dark_chats")
-    tap(W // 2, int(H * .2), 2.5)
+    open_chat()
     shot("10c_dark_chat")
+    back()
+    nav(4)
+    shot("10d_dark_more")
+    nav(3)
+    shot("10e_dark_pays")
     adb("cmd uimode night no")
 
 
 step("Тёмная тема", dark)
+
+
+def message_menu():
+    launch(demo=True)
+    nav(1)
+    open_chat()
+    # долгое нажатие на последнее входящее сообщение
+    m = nodes(r"когда можно начать")
+    if m:
+        adb(f"input swipe {m[-1][0]} {m[-1][1]} {m[-1][0]} {m[-1][1]} 900")
+        time.sleep(1.5)
+        shot("11_message_menu")
+        overflow_check("Меню сообщения")
+        if tap_text(r"^Ответить$", 1.5):
+            shot("11b_reply")
+        back(0.8)
+    # карточка клиента из шапки
+    if tap_text(r"^Анна Соколова$", 2):
+        shot("12_client_card")
+        overflow_check("Карточка клиента")
+        swipe(W // 2, int(H * .8), W // 2, int(H * .3), 300, 1)
+        shot("12b_client_card_low")
+        back()
+    for _ in range(2):
+        back(0.8)
+
+
+step("Меню сообщения, ответ, карточка клиента", message_menu)
+
+
+def search_new():
+    launch(demo=True)
+    nav(1)
+    s_ = nodes(r"поиск|search", ("content-desc", "text"))
+    tap(*(s_[0][:2] if s_ else (int(W * .86), int(H * .045))), 1.5)
+    adb("input text Anna")
+    time.sleep(1.2)
+    shot("13_search")
+    back(0.8)
+    back(0.8)
+    # новая переписка / клиент (карандаш)
+    tap(int(W * .9), int(H * .86), 1.8)
+    shot("14_new_chat")
+    overflow_check("Новый клиент")
+    back(0.8)
+
+
+step("Поиск и новый клиент", search_new)
+
+
+def offline():
+    launch(demo=True)
+    adb("svc wifi disable")
+    adb("svc data disable")
+    time.sleep(4)
+    nav(1)
+    shot("15_offline")
+    adb("svc wifi enable")
+    adb("svc data enable")
+    time.sleep(4)
+    shot("15b_online_again")
+
+
+step("Без интернета и обратно", offline)
+
+
+def rotate():
+    launch(demo=True)
+    adb("settings put system accelerometer_rotation 0")
+    adb("settings put system user_rotation 1")
+    time.sleep(3)
+    nav(1)
+    shot("16_landscape")
+    adb("settings put system user_rotation 0")
+    time.sleep(2)
+
+
+step("Поворот экрана", rotate)
 
 
 def cold_start():
