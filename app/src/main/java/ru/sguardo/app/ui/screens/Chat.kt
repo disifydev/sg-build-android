@@ -322,7 +322,11 @@ fun ChatScreen(id: String, initialRec: RecState? = null, initialReply: String? =
                     showTpl = tpl, onTplToggle = { tpl = !tpl }, onSend = doSend,
                     onAttach = { openAttach(ov, repo, perms, ctx, id, onText = { t -> text.value = t; repo.saveDraft(id, t) }) { tpl = true } },
                     onLater = { if (text.value.isBlank()) repo.toast("Сначала напишите сообщение") else openLater(ov, repo, ctx, id, text.value.trim(), reply) { text.value = ""; repo.saveDraft(id, ""); reply = null } },
-                    rec = rec, onRecDone = finishRec, editing = isEdit)
+                    rec = rec, onRecDone = finishRec, editing = isEdit,
+                    onAttachKind = { k -> when (k) {
+                        "later" -> if (text.value.isBlank()) repo.toast("Напишите сообщение, потом выберите, когда отправить") else openLater(ov, repo, ctx, id, text.value.trim(), reply) { text.value = ""; repo.saveDraft(id, ""); reply = null }
+                        else -> openAttach(ov, repo, perms, ctx, id, onText = { t -> text.value = t; repo.saveDraft(id, t) }, start = k) { tpl = true }
+                    } })
             }
             if (sel != null) SelectionBarV1(sel!!.size, canDelete = true,
                 onForward = { openForwardV1(ov, repo, id, sel!!.toList()) { t -> chatToast = t; sel = null } },
@@ -668,8 +672,8 @@ fun openScheduledList(ov: Overlays, repo: Repo, convId: String) {
 }
 
 /** Вложения как в Telegram: сетка последних фото с камерой и выбором нескольких, внизу круглые кнопки. */
-fun openAttach(ov: Overlays, repo: Repo, perms: ru.sguardo.app.ui.Permissions, ctx: Context, convId: String, onText: (String) -> Unit = {}, onTemplate: () -> Unit) {
-    ov.openSheet { AttachSheet(convId, onTemplate, onText) }
+fun openAttach(ov: Overlays, repo: Repo, perms: ru.sguardo.app.ui.Permissions, ctx: Context, convId: String, onText: (String) -> Unit = {}, start: String = "gallery", onTemplate: () -> Unit) {
+    ov.openSheet { AttachSheet(convId, onTemplate, onText, start) }
 }
 
 @Composable

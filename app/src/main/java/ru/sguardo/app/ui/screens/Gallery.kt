@@ -137,7 +137,7 @@ private suspend fun toPrep(ctx: Context, l: List<GItem>): List<PrepItem> = withC
  * иначе круглые кнопки «Галерея», «Файл», «Оплата», «Шаблон».
  */
 @Composable
-fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (String) -> Unit = {}) {
+fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (String) -> Unit = {}, start: String = "gallery") {
     val repo = LocalRepo.current; val ov = LocalOv.current; val perms = LocalPerms.current; val ctx = LocalContext.current
     val demo = repo.demo.value
     var allowed by remember { mutableStateOf(demo || perms.hasGallery()) }
@@ -145,11 +145,11 @@ fun ColumnScope.AttachSheet(convId: String, onTemplate: () -> Unit, onText: (Str
     var reload by remember { mutableIntStateOf(0) }
     val picked = remember { mutableStateListOf<GItem>() }
     var caption by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf("gallery") }
+    var tab by remember { mutableStateOf(if (start == "camera") "gallery" else start) }
     var albums by remember { mutableStateOf<List<GAlbum>>(emptyList()) }
     var album by remember { mutableStateOf<GAlbum?>(null) }
     var albumMenu by remember { mutableStateOf(false) }
-    var camMenu by remember { mutableStateOf(false) }
+    var camMenu by remember { mutableStateOf(start == "camera" && !repo.demo.value) }
     var sendMenu by remember { mutableStateOf(false) }
     var opts by remember { mutableStateOf(SendOpts()) }
     val grid = rememberLazyGridState()

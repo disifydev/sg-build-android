@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -235,6 +236,7 @@ fun Composer(
     rec: MutableState<RecState?>,
     onRecDone: (RecState, Boolean) -> Unit,
     editing: Boolean = false,
+    onAttachKind: (String) -> Unit = { onAttach() },
 ) {
     val repo = LocalRepo.current
     val perms = LocalPerms.current
@@ -264,84 +266,101 @@ fun Composer(
                 }
             }
         }
-        Box {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(fieldBg).animateContentSize(spring(dampingRatio = .85f, stiffness = 500f))) {
-                    // ответ или правка — внутри поля, как в Telegram
-                    Column {
-                    if (bar != null) Box(Modifier.padding(start = 6.dp, end = 4.dp, top = 6.dp)) { bar() }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.Bottom) {
-                        SmallBtn("quickr", onTplToggle, "Быстрые ответы", tint = if (showTpl) Sg.c.primary else Sg.c.muted)
+        // одно цельное поле, как в приложении Claude: скрепка, текст, шаблоны (при тексте «Отложенное»), круглая кнопка голосового внутри поля
+        val recNow = rec.value
+        val recVoice = recNow != null && !recNow.circle
+        var menu by remember { mutableStateOf(false) }
+        fun startRec() {
+            if (circleMode && !hasAnyCamera(ctxC)) { repo.toast("На этом устройстве нет камеры, кружок записать нельзя"); circleMode = false; return }
+            if (!hasMedia(circleMode, perms)) { askMedia(circleMode, perms, ov, repo); return }
+            // запись без удержания: нажал и говоришь, пауза, крестик и отправка в поле
+            val r = RecState(circleMode, System.currentTimeMillis()); r.locked = true; rec.value = r
+        }
+        Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(fieldBg).animateContentSize(spring(dampingRatio = .85f, stiffness = 500f))) {
+            Column {
+                if (bar != null && !recVoice) Box(Modifier.padding(start = 8.dp, end = 6.dp, top = 6.dp)) { bar() }
+                AnimatedContent(recVoice, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "recBar") { recording ->
+                    if (recording && recNow != null) RecBarV2(recNow, onCancel = { recNow.cancelled = true; onRecDone(recNow, false) }, onSend = { onRecDone(recNow, true) })
+                    else Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
+                        Box {
+                            SmallBtn("clip", { menu = true }, "Вложения", tint = if (menu) Sg.c.primary else Sg.c.muted)
+                            AttachMenu(menu, { menu = false }) { k -> menu = false; onAttachKind(k) }
+                        }
                         Box(Modifier.weight(1f).padding(start = 4.dp, top = 9.dp, bottom = 9.dp)) {
                             if (text.value.isEmpty()) T("Сообщение", body(16f), Sg.c.muted.copy(alpha = .8f))
                             BasicTextField(text.value, { text.value = it; repo.saveDraft(convId, it) }, textStyle = body(16f).copy(color = Sg.c.fg, lineHeight = 22.sp), maxLines = 6,
                                 cursorBrush = SolidColor(Sg.c.primary), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())
                         }
-                        AnimatedVisibility(has && !editing, enter = fadeIn(tween(160)) + androidx.compose.animation.expandHorizontally(tween(160)), exit = fadeOut(tween(120)) + androidx.compose.animation.shrinkHorizontally(tween(120))) {
-                            SmallBtn("clock", onLater, "Отправить позже")
+                        if (!editing) AnimatedContent(has, transitionSpec = {
+                            (scaleIn(spring(dampingRatio = .6f, stiffness = 500f)) + fadeIn()) togetherWith (scaleOut(tween(120)) + fadeOut(tween(120)))
+                        }, label = "tplLater") { typing ->
+                            if (typing) SmallBtn("clock", onLater, "Отложенное сообщение")
+                            else SmallBtn("quickr", onTplToggle, "Шаблоны", tint = if (showTpl) Sg.c.primary else Sg.c.muted)
                         }
-                        SmallBtn("clip", onAttach, "Прикрепить файл")
-                    }
-                    }
-                    rec.value?.let { r -> if (!r.circle) RecUi(r) { onRecDone(r, false) } }
-                }
-                // круглая кнопка: микрофон / кружок / отправить (место под неё всегда есть, поле не наезжает)
-                val recNow = rec.value
-                Box(Modifier.size(48.dp).graphicsLayer { alpha = if (recNow != null) 0f else 1f }.clip(CircleShape).background(Sg.c.primary)
-                    .semantics { contentDescription = if (has) "Отправить" else if (circleMode) "Записать кружок" else "Записать голосовое" }
-                    .pointerInput(has, circleMode) {
-                        if (has) {
-                            awaitEachGesture { awaitFirstDown(); val up = waitForUpOrCancellation(); if (up != null) onSend() }
-                        } else awaitEachGesture {
-                            val down = awaitFirstDown()
-                            // короткое нажатие (меньше 0,22 с) — смена голосовое/кружок; удержание пишет с первого касания, как в Telegram
-                            val toggle: () -> Unit = {
-                                circleMode = !circleMode
-                                val c = circleMode
-                                // доступ спрашиваем сразу, чтобы удержание потом сразу писало
-                                if (!hasMedia(c, perms)) askMedia(c, perms, ov, repo)
-                                else repo.toast(if (c) "Кружок: удерживайте, чтобы записать" else "Голосовое: удерживайте, чтобы записать")
-                            }
-                            if ((circleMode && !hasAnyCamera(ctxC)) || !hasMedia(circleMode, perms)) {
-                                val upEarly = withTimeoutOrNull(220) { waitForUpOrCancellation() }
-                                if (upEarly != null) { toggle(); return@awaitEachGesture }
-                                if (circleMode && !hasAnyCamera(ctxC)) { repo.toast("На этом устройстве нет камеры, кружок записать нельзя. Голосовое доступно: нажмите на кнопку ещё раз"); return@awaitEachGesture }
-                                askMedia(circleMode, perms, ov, repo); return@awaitEachGesture
-                            }
-                            // короткое касание только переключает голосовое и кружок: запись начинается после небольшой задержки
-                            var released = false
-                            val quick = withTimeoutOrNull(200) { released = waitForUpOrCancellation() != null; true }
-                            if (quick == true) { if (released) toggle(); return@awaitEachGesture }
-                            val r = RecState(circleMode, System.currentTimeMillis())
-                            rec.value = r
-                            val sx = down.position.x; val sy = down.position.y
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull() ?: break
-                                if (!ch.pressed) break
-                                if (!r.locked && !r.cancelled) {
-                                    r.dx = minOf(0f, (ch.position.x - sx) / density.density)
-                                    r.dy = minOf(0f, (ch.position.y - sy) / density.density)
-                                    if (r.dy < -52) { r.locked = true; r.dx = 0f; r.dy = 0f }
-                                    else if (r.dx < -104) { r.cancelled = true; onRecDone(r, false); return@awaitEachGesture }
+                        Spacer(Modifier.width(4.dp))
+                        // голосовое / кружок / отправить: касание пишет или отправляет, долгое нажатие меняет голосовое на кружок
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(Sg.c.primary)
+                            .semantics { contentDescription = if (has) "Отправить" else if (circleMode) "Записать кружок" else "Записать голосовое" }
+                            .pointerInput(has, circleMode) {
+                                awaitEachGesture {
+                                    awaitFirstDown()
+                                    if (has) { if (waitForUpOrCancellation() != null) onSend(); return@awaitEachGesture }
+                                    var released = false
+                                    val quick = withTimeoutOrNull(450) { released = waitForUpOrCancellation() != null; true }
+                                    if (quick == true) { if (released) startRec(); return@awaitEachGesture }
+                                    circleMode = !circleMode
+                                    repo.toast(if (circleMode) "Кружок: нажмите, чтобы записать" else "Голосовое: нажмите, чтобы записать")
+                                    waitForUpOrCancellation()
                                 }
-                                ch.consume()
-                            }
-                            if (!r.locked && !r.cancelled) {
-                                if (System.currentTimeMillis() - r.started < 300) { r.cancelled = true; onRecDone(r, false) }
-                                else onRecDone(r, true)
-                            }
+                            }, contentAlignment = Alignment.Center) {
+                            AnimatedContent(if (has) (if (editing) "check" else "send") else if (circleMode) "vcirc" else "mic", transitionSpec = {
+                                (scaleIn(spring(dampingRatio = .55f, stiffness = 500f)) + fadeIn()) togetherWith (scaleOut(tween(150)) + fadeOut(tween(150)))
+                            }, label = "send") { k -> Ic(k, Sg.c.onPrimary, size = 22.dp) }
                         }
-                    }, contentAlignment = Alignment.Center) {
-                    AnimatedContent(if (has) (if (editing) "check" else "send") else if (circleMode) "vcirc" else "mic", transitionSpec = {
-                        (scaleIn(spring(dampingRatio = .55f, stiffness = 500f)) + fadeIn()) togetherWith (scaleOut(tween(150)) + fadeOut(tween(150)))
-                    }, label = "send") { k -> Ic(k, Sg.c.onPrimary, size = 24.dp) }
+                    }
                 }
             }
-            // большая кнопка записи поверх, на размер строки не влияет: поле ввода остаётся на месте
-            rec.value?.let { r -> if (!r.circle) Box(Modifier.matchParentSize()) {
-                BigMic(r, Modifier.align(Alignment.BottomEnd).wrapContentSize(Alignment.BottomEnd, unbounded = true)) { onRecDone(r, true) }
-            } }
+        }
+    }
+}
+
+/** Меню скрепки: камера, медиа, файлы, шаблоны, отложенное сообщение. */
+@Composable
+private fun AttachMenu(open: Boolean, onClose: () -> Unit, onPick: (String) -> Unit) {
+    androidx.compose.material3.DropdownMenu(open, onClose, containerColor = Sg.c.c, shape = RoundedCornerShape(20.dp)) {
+        MenuItem("Камера", "camera") { onPick("camera") }
+        MenuItem("Медиа", "image") { onPick("gallery") }
+        MenuItem("Файлы", "file") { onPick("file") }
+        androidx.compose.material3.HorizontalDivider(color = Sg.c.hair, modifier = Modifier.padding(horizontal = 12.dp))
+        MenuItem("Шаблоны", "quickr") { onPick("tpl") }
+        MenuItem("Отложенное сообщение", "clock") { onPick("later") }
+    }
+}
+
+/** Запись голосового в поле: крестик, время, живая волна, пауза и продолжение, отправка. */
+@Composable
+private fun RecBarV2(r: RecState, onCancel: () -> Unit, onSend: () -> Unit) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(100) } }
+    val inf = rememberInfiniteTransition(label = "blink2")
+    val a by inf.animateFloat(1f, .2f, infiniteRepeatable(tween(500), androidx.compose.animation.core.RepeatMode.Reverse), label = "a2")
+    val t = r.elapsed(now) / 1000
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        SmallBtn("x", onCancel, "Отменить запись")
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.size(9.dp).graphicsLayer { alpha = if (r.paused) 1f else a }.background(if (r.paused) Sg.c.muted else Color(0xFFE5484D), CircleShape))
+        Spacer(Modifier.width(8.dp))
+        T("${t / 60}:${"%02d".format(t % 60)}", body(15f).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = Modifier.widthIn(min = 40.dp))
+        Spacer(Modifier.width(8.dp))
+        // живая волна по громкости, на паузе замирает
+        Row(Modifier.weight(1f).height(26.dp).clipToBounds(), horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            r.levels.takeLast(40).forEach { l -> Box(Modifier.width(3.dp).height((4 + l.coerceIn(0f, 1f) * 22).dp).clip(RoundedCornerShape(2.dp)).background(Sg.c.primary.copy(alpha = .7f))) }
+        }
+        Spacer(Modifier.width(4.dp))
+        SmallBtn(if (r.paused) "mic" else "pause", { r.togglePause() }, if (r.paused) "Продолжить запись" else "Пауза", tint = Sg.c.primary)
+        Spacer(Modifier.width(4.dp))
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Sg.c.primary).clickable(onClickLabel = "Отправить голосовое", onClick = onSend), contentAlignment = Alignment.Center) {
+            Ic("send", Sg.c.onPrimary, size = 22.dp)
         }
     }
 }
