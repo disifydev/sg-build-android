@@ -403,15 +403,20 @@ class Repo private constructor(val ctx: Context) {
                 state.value = DemoReducer.reduce(this@Repo, state.value, body)
                 ok?.let { toast(it, undo) }; after?.invoke(); return@launch
             }
+            // перенос в папку и метки показываем сразу, не дожидаясь сервера (сервер потом пришлёт своё состояние)
+            val t = (body["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val before = state.value
+            if (t == "move" || t == "setCollection") runCatching { state.value = DemoReducer.reduce(this@Repo, state.value, body); ok?.let { toast(it, undo) } }
+            val quick = t == "move" || t == "setCollection"
             try {
                 val text = api.call("POST", "/api/actions/", body)
                 val r = api.decode<StateResponse>(text)
                 r.state?.let { state.value = it }
                 etag = null
                 val warn = runCatching { api.decode<ErrorBody>(text).warning }.getOrNull()
-                if (!warn.isNullOrBlank()) toast(warn) else ok?.let { toast(it, undo) }
+                if (!warn.isNullOrBlank()) toast(warn) else if (!quick) ok?.let { toast(it, undo) }
                 after?.invoke()
-            } catch (e: Exception) { toast(friendly(e)) }
+            } catch (e: Exception) { if (quick) state.value = before; toast(friendly(e)) }
         }
     }
 
