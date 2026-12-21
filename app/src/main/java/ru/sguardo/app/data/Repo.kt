@@ -268,6 +268,16 @@ class Repo private constructor(val ctx: Context) {
         scope.launch { runCatching { api.get<ModulesResponse>("/api/me/modules/") }.getOrNull()?.let { modules.value = it.modules } }
     }
 
+    /** Новый чат с карандаша: сервер ищет человека в Telegram (по @имени или номеру) или WhatsApp (по номеру) и заводит пустой диалог. */
+    suspend fun startChat(network: String, username: String? = null, phone: String? = null, name: String? = null): String? {
+        if (demo.value) { toast("В демо новый чат не создаётся"); return null }
+        return try {
+            val text = api.call("POST", "/api/conversations/start/", obj("network" to network, "username" to username, "phone" to phone, "name" to name))
+            applyStateFrom(text)
+            (JsonCfg.parseToJsonElement(text) as? JsonObject)?.get("conversationId")?.jsonPrimitive?.contentOrNull
+        } catch (e: Exception) { toast(friendly(e)); null }
+    }
+
     /** Оплата подписки (только Россия, см. Region): сервер создаёт платёж в ЮKassa и отдаёт адрес страницы оплаты. */
     suspend fun checkout(plan: String, period: String): String? {
         val email = account.value?.email ?: user.value?.email

@@ -113,4 +113,27 @@ class PhoneBook(private val context: Context) {
     }
 
     fun refresh() { cache.clear(); version.value++ }
+
+    /** Контакты телефона с номерами для «Новое сообщение»: по имени или цифрам номера, не больше limit. */
+    fun search(q: String, limit: Int = 40): List<Pair<String, String>> {
+        demo?.let { d -> return d.entries.map { it.value to "+${it.key}" }.filter { q.isBlank() || it.first.contains(q, true) || it.second.contains(q) }.take(limit) }
+        if (!granted()) return emptyList()
+        return try {
+            val P = ContactsContract.CommonDataKinds.Phone
+            val dq = q.filter { it.isDigit() }
+            val (sel, args) = when {
+                q.isBlank() -> null to null
+                dq.length >= 3 && dq.length == q.filter { !it.isWhitespace() && it != '+' && it != '-' && it != '(' && it != ')' }.length -> "${P.NORMALIZED_NUMBER} LIKE ? OR ${P.NUMBER} LIKE ?" to arrayOf("%$dq%", "%$dq%")
+                else -> "${P.DISPLAY_NAME} LIKE ?" to arrayOf("%$q%")
+            }
+            val out = LinkedHashMap<String, Pair<String, String>>()
+            context.contentResolver.query(P.CONTENT_URI, arrayOf(P.DISPLAY_NAME, P.NUMBER), sel, args, "${P.DISPLAY_NAME} ASC")?.use { c ->
+                while (c.moveToNext() && out.size < limit) {
+                    val name = c.getString(0) ?: continue; val num = c.getString(1) ?: continue
+                    val key = digits(num); if (key.length >= 8) out.putIfAbsent(key, name to num)
+                }
+            }
+            out.values.toList()
+        } catch (_: Exception) { emptyList() }
+    }
 }

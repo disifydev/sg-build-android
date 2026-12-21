@@ -59,6 +59,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
@@ -254,23 +256,85 @@ fun MessagesScreen() {
 /** «Новое сообщение»: выбрать, кому написать. */
 @Composable
 fun androidx.compose.foundation.layout.ColumnScope.NewMessageSheet() {
-    val repo = LocalRepo.current; val nav = LocalNav.current; val ov = LocalOv.current
+    val repo = LocalRepo.current; val nav = LocalNav.current; val ov = LocalOv.current; val perms = ru.sguardo.app.ui.LocalPerms.current
     val st by repo.state.collectAsState()
     var q by remember { mutableStateOf("") }
+    var bookOk by remember { mutableStateOf(repo.book.granted()) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    val qt = q.trim()
+    val digits = qt.filter { it.isDigit() }
+    val isPhone = digits.length >= 8 && qt.all { it.isDigit() || it in "+-() " }
+    val uname = qt.removePrefix("@").removePrefix("https://t.me/").removePrefix("t.me/")
+    val isUser = !isPhone && (qt.startsWith("@") || qt.contains("t.me/") || Regex("^[A-Za-z][A-Za-z0-9_]{3,31}$").matches(qt)) && Regex("^[A-Za-z0-9_]{4,32}$").matches(uname)
+    // открыть новый чат: сервер ищет человека в сети и заводит пустой диалог
+    val start: (String, String?, String?, String?) -> Unit = { net, user, phone, name ->
+        if (busy == null) { busy = net + (user ?: phone ?: ""); repo.scope.launch {
+            val id = repo.startChat(net, user, phone, name); busy = null
+            if (id != null) { ov.closeSheet(); nav.chat(id) }
+        } }
+    }
     ru.sguardo.app.ui.SheetTitle("Новое сообщение")
-    ru.sguardo.app.ui.SField(q, { q = it }, "Имя клиента", "search")
+    ru.sguardo.app.ui.SField(q, { q = it }, "Имя, номер или @имя в Telegram", "search")
     VGap(8.dp)
-    val l = st.conversations.filter { !it.trashed && repo.nameOfConv(it).contains(q.trim(), true) }.sortedBy { repo.nameOfConv(it) }.take(40)
-    if (l.isEmpty()) T("Никого не нашли", body(15f), Sg.c.muted, modifier = Modifier.padding(vertical = 16.dp))
-    l.forEach { c ->
-        Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).clickable { ov.closeSheet(); nav.chat(c.id) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(repo.nameOfConv(c), 44.dp, c.network, ring = Sg.c.cLow, url = repo.contact(c.contactId)?.avatar)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                T(repo.nameOfConv(c), body(16f, FontWeight.Medium), maxLines = 1)
-                T(Nets.name(c.network), body(13f), Sg.c.muted, maxLines = 1)
+    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+        if (isUser) StartRow("telegram", "Написать в Telegram", "@$uname", busy == "telegram$uname") { start("telegram", uname, null, null) }
+        if (isPhone) {
+            StartRow("telegram", "Написать в Telegram", "+$digits", busy == "telegram+$digits" || busy == "telegram$digits") { start("telegram", null, digits, null) }
+            StartRow("whatsapp", "Написать в WhatsApp", "+$digits", busy == "whatsapp$digits") { start("whatsapp", null, digits, null) }
+        }
+        val l = st.conversations.filter { !it.trashed && repo.nameOfConv(it).contains(qt, true) }.sortedBy { repo.nameOfConv(it) }.take(if (qt.isEmpty()) 30 else 15)
+        if (l.isNotEmpty()) T("Чаты", body(13f, FontWeight.Medium), Sg.c.muted, modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp))
+        l.forEach { c ->
+            Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).clickable { ov.closeSheet(); nav.chat(c.id) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(repo.nameOfConv(c), 44.dp, c.network, ring = Sg.c.cLow, url = repo.contact(c.contactId)?.avatar)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    T(repo.nameOfConv(c), body(16f, FontWeight.Medium), maxLines = 1)
+                    T(Nets.name(c.network), body(13f), Sg.c.muted, maxLines = 1)
+                }
             }
         }
+        // контакты телефона: у каждого кнопки Telegram и WhatsApp, проверка при нажатии
+        T("Контакты телефона", body(13f, FontWeight.Medium), Sg.c.muted, modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp))
+        if (!bookOk) T("Разрешить доступ к контактам", body(15f, FontWeight.Medium), Sg.c.primary, modifier = Modifier.clip(RoundedCornerShape(12.dp))
+            .clickable { perms.contacts { ok -> bookOk = ok || repo.book.granted(); if (bookOk) repo.book.refresh() } }.padding(horizontal = 4.dp, vertical = 10.dp))
+        else {
+            val book = remember(qt) { repo.book.search(qt, 40) }
+            if (book.isEmpty()) T(if (qt.isEmpty()) "В телефоне нет контактов с номерами" else "В контактах телефона не нашли", body(14f), Sg.c.muted, modifier = Modifier.padding(4.dp))
+            book.forEach { (name, num) ->
+                val d = num.filter { it.isDigit() }.let { if (it.length == 11 && it.startsWith("8")) "7" + it.drop(1) else it }
+                Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(name, 40.dp, ring = Sg.c.cLow)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) { T(name, body(15.5f, FontWeight.Medium), maxLines = 1); T(num, body(12.5f), Sg.c.muted, maxLines = 1) }
+                    NetPick("telegram", busy == "telegram$d") { start("telegram", null, d, name) }
+                    Spacer(Modifier.width(8.dp))
+                    NetPick("whatsapp", busy == "whatsapp$d") { start("whatsapp", null, d, name) }
+                }
+            }
+        }
+        T("Telegram ищет номер, добавляя его в контакты вашего аккаунта. В Instagram первым написать нельзя по правилам Instagram.", body(12f), Sg.c.faint,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 8.dp))
+    }
+}
+
+/** Строка «Написать в …» для номера или @имени. */
+@Composable
+private fun StartRow(net: String, title: String, sub: String, busy: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = !busy, onClick = onClick).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ru.sguardo.app.ui.NetDot(net, 40.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { T(title, body(16f, FontWeight.Medium), Sg.c.primary, maxLines = 1); T(sub, body(13f), Sg.c.muted, maxLines = 1) }
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = Sg.c.primary, strokeWidth = 2.dp)
+    }
+}
+
+/** Кнопка сети у контакта из телефонной книги. */
+@Composable
+private fun NetPick(net: String, busy: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !busy, onClick = onClick).semantics { contentDescription = "Написать в ${Nets.name(net)}" }, contentAlignment = Alignment.Center) {
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = Sg.c.primary, strokeWidth = 2.dp)
+        else ru.sguardo.app.ui.NetDot(net, 30.dp)
     }
 }
 
