@@ -52,6 +52,9 @@ jobs:
       - name: Сборка debug APK
         run: gradle :app:assembleDebug --stacktrace
 
+      - name: Проверка прокси
+        run: gradle :app:testDebugUnitTest --tests '*RelayTest*' --stacktrace
+
       - name: Снимки экранов (Roborazzi, демо-режим)
         run: gradle :app:recordRoborazziDebug --continue --stacktrace
 
@@ -72,64 +75,5 @@ jobs:
           git init -q && git checkout -q -b shots
           git config user.name "sguardo-ci" && git config user.email "ci@users.noreply.github.com"
           git add -A && git commit -q -m "Снимки для ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" shots
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" shots:shots-proxy
 
-  release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.11.1
-
-      - name: google-services.json и ключ загрузки из секретов
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
-        run: |
-          echo "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
-          echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          echo "UPLOAD_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-
-      - name: Подписанный AAB и APK для проверки (R8)
-        env:
-          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
-        run: gradle :app:bundleRelease :app:assembleRelease --stacktrace
-
-      - name: Удалить ключ с раннера
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks"
-
-      - name: KVM для эмулятора
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Запуск релиза на эмуляторе
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 28
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          script: mkdir -p smoke && bash tools/smoke.sh
-
-      - name: Выкладка в Google Play
-        if: github.event_name == 'workflow_dispatch' && inputs.play
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          TRACK: ${{ inputs.track }}
-          STATUS: ${{ inputs.release_status }}
-          NOTES: ${{ inputs.notes }}
-        run: |
-          pip install --quiet "pyjwt[crypto]"
-          python3 tools/play_upload.py upload app/build/outputs/bundle/release/*.aab "$TRACK" "$STATUS" "$NOTES"
