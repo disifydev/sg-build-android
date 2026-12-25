@@ -268,7 +268,19 @@ fun EmptyState(icon: String, title: String, text: String, error: Boolean = false
 
 @Composable
 fun ErrorState(onRetry: () -> Unit, text: String = "Сервер не ответил. Проверьте связь и попробуйте ещё раз") =
-    EmptyState("alert", "Не получилось загрузить", text, error = true, button = "Повторить", buttonIcon = "refresh", onButton = onRetry)
+    Column {
+        EmptyState("alert", "Не получилось загрузить", text, error = true, button = "Повторить", buttonIcon = "refresh", onButton = onRetry)
+        RelayGroup()
+    }
+
+/** Переключатель прокси: один и тот же в настройках и там, где кабинет не загрузился. */
+@Composable
+fun RelayGroup() {
+    val repo = LocalRepo.current
+    val on by repo.relayOn.collectAsState()
+    Grp { Gi("Прокси", icon = "globe", onClick = { repo.setRelay(!on) }) { SgSwitch(on) { repo.setRelay(it) } } }
+    Hint("Включите, если Sguardo не загружается или пишет «Сервер долго не отвечает». Связь пойдёт через сервер в Москве, переписка остаётся зашифрованной.")
+}
 
 /** Кнопки (.btn): основная, тональная, текстовая, контурная. */
 enum class BtnKind { Primary, Tonal, Text, Outline }

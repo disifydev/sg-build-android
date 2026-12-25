@@ -459,7 +459,7 @@ fun DialogCard(d: DialogSpec, close: () -> Unit) {
 fun ToastHost(repo: Repo) {
     var cur by remember { mutableStateOf<ToastMsg?>(null) }
     LaunchedEffect(repo) {
-        repo.toasts.collect { t -> cur = t; launch { delay(if (t.undo != null) 4200 else 3200); if (cur?.id == t.id) cur = null } }
+        repo.toasts.collect { t -> cur = t; launch { delay(if (t.undo == null) 3200 else if (t.action == "Отменить") 4200 else 8000); if (cur?.id == t.id) cur = null } }
     }
     LaunchedEffect(cur) { Snack.shown = cur != null }
     // снекбар M3: над панелью навигации (её круг выступает на 12dp), над полем ввода в чате
@@ -471,7 +471,7 @@ fun ToastHost(repo: Repo) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp).shadowCompat(3.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Sg.c.inv)
                     .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     T(t.text, body(14f).copy(lineHeight = 20.sp), Sg.c.onInv, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
-                    if (t.undo != null) T("Отменить", body(14f, FontWeight.Medium), Sg.c.iprim,
+                    if (t.undo != null) T(t.action, body(14f, FontWeight.Medium), Sg.c.iprim, maxLines = 1,
                         modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { cur = null; t.undo.invoke() }.padding(horizontal = 12.dp, vertical = 10.dp))
                 }
             }

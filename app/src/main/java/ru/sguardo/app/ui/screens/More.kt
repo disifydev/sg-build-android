@@ -178,6 +178,8 @@ fun MoreScreen() {
         Grp {
             Gi("Оформление", icon = "image", value = when (theme) { "light" -> "светлая"; "dark" -> "тёмная"; else -> null }, onClick = { nav.go("appearance") }) { Chev() }
         }
+        VGap(18.dp)
+        ru.sguardo.app.ui.RelayGroup()
         T("Sguardo для Android · версия ${ru.sguardo.app.BuildConfig.VERSION_NAME}", body(12f), Sg.c.faint, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 12.dp))
     }
 }

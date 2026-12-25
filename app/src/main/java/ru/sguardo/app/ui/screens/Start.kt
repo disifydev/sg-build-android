@@ -249,10 +249,17 @@ fun LoginScreen() {
                             "code" -> repo.requestCode(email).also { if (it == null) mode = "codeSent" }
                             else -> repo.verifyCode(email, code)
                         }
+                        if (err == ru.sguardo.app.data.Relay.CANCELED) err = null
                         busy = false
                     }
                 }
-                VGap(10.dp)
+                VGap(6.dp)
+                // до настроек без входа не дойти, поэтому прокси включается и здесь
+                val relay by repo.relayOn.collectAsState()
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Btn(if (relay) "Прокси включён · выключить" else "Не заходит? Включите прокси", kind = ru.sguardo.app.ui.BtnKind.Text, icon = "globe", small = true) { err = null; repo.setRelay(!relay) }
+                }
+                VGap(6.dp)
                 T("Нет кабинета? Зарегистрируйтесь на sguardo.ru", body(13f), Sg.c.muted, modifier = Modifier.fillMaxWidth(), align = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }

@@ -154,6 +154,7 @@ class ShotsTest(private val theme: String) {
     @Test fun s29_sheet_lesson() { ov.openSheet { LessonEditSheet(Fixture.TODAY, null, "anna") }; shot("29_sheet_lesson") { ScheduleScreen() } }
     @Test fun s30_dialog_delete() { askDeleteChat(repo, ov, "anna"); shot("30_dialog_delete_chat") { ChatScreen("anna") } }
     @Test fun s31_loading() { repo.load.value = Load.Loading; ui.tab = "msgs"; shot("31_state_loading") { Tab { MessagesScreen() } } }
+    @Test fun s33_neterror() { ui.tab = "msgs"; shot("33_neterror", advance = 1800) { Tab { MessagesScreen() }; androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(300); repo.toast("Сервер долго не отвечает") } } }
     @Test fun s32_error() { repo.load.value = Load.Error; repo.state.value = repo.state.value.copy(conversations = emptyList()); ui.tab = "msgs"; shot("32_state_error") { Tab { MessagesScreen() } } }
     @Test fun s33_empty() { repo.state.value = repo.state.value.copy(deals = emptyList()); ui.tab = "pays"; shot("33_state_empty") { Tab { PaysScreen() } } }
     @Test fun s34_offline() { repo.online.value = false; ui.tab = "home"; shot("34_state_offline") { Tab { HomeScreen() } } }

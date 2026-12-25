@@ -90,8 +90,11 @@ class Api(context: Context) {
     val cookies = PersistentCookieJar(context.applicationContext)
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
+    val relay = Relay(context.applicationContext)
+
     val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookies)
+        .proxySelector(relay)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)
@@ -105,6 +108,12 @@ class Api(context: Context) {
 
     /** Для чужих адресов (картинки из сетей): без кук. */
     val foreignClient: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+
+    /** Прокси включили или выключили: зависшие запросы снимаем, новые соединения пойдут новым путём. */
+    fun reconnect() {
+        client.dispatcher.cancelAll()
+        client.connectionPool.evictAll()
+    }
 
     /** Путь API всегда со слэшем на конце (trailingSlash), иначе 308. */
     fun url(path: String, query: Map<String, String> = emptyMap()): HttpUrl {
@@ -233,6 +242,6 @@ fun friendly(e: Throwable): String = when (e) {
     is ApiError -> e.message
     is java.net.UnknownHostException, is java.net.ConnectException -> "Нет интернета"
     is java.net.SocketTimeoutException -> "Сервер долго не отвечает"
-    is IOException -> "Сеть недоступна"
+    is IOException -> if (e.message == "Canceled") Relay.CANCELED else "Сеть недоступна"
     else -> e.message ?: "Что-то пошло не так"
 }

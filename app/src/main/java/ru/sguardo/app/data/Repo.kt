@@ -28,7 +28,7 @@ import java.time.LocalDate
 enum class Phase { Launching, Login, Ready }
 enum class Load { Loading, Ok, Error }
 
-data class ToastMsg(val text: String, val undo: (() -> Unit)? = null, val id: Long = System.nanoTime())
+data class ToastMsg(val text: String, val undo: (() -> Unit)? = null, val action: String = "Отменить", val id: Long = System.nanoTime())
 
 data class Notif(val id: String, val kind: String, val title: String, val text: String, val at: Long, val target: String)
 
@@ -84,7 +84,38 @@ class Repo private constructor(val ctx: Context) {
     @Volatile private var deltaPending = false
     private var demoSeq = 1000
 
-    fun toast(text: String, undo: (() -> Unit)? = null) { toasts.tryEmit(ToastMsg(text, undo)) }
+    fun toast(text: String, undo: (() -> Unit)? = null) {
+        // запрос снят при переключении прокси — это не ошибка
+        if (text == Relay.CANCELED) return
+        // связь рвётся: предлагаем прокси прямо из плашки (или выключить, если не помог)
+        if (undo == null && Relay.HINTS.any { it in text }) {
+            val next = !relayOn.value
+            toasts.tryEmit(ToastMsg(text, { setRelay(next) }, if (next) "Включить прокси" else "Выключить прокси"))
+        } else toasts.tryEmit(ToastMsg(text, undo))
+    }
+
+    /** связь через прокси (Relay) */
+    val relayOn = MutableStateFlow(api.relay.on)
+
+    /** Прокси вкл/выкл: выбор запоминается на телефоне, связь сразу переподключается. */
+    fun setRelay(on: Boolean) {
+        if (relayOn.value == on) return
+        relayOn.value = on
+        if (demo.value) return
+        api.relay.set(on)
+        stopLive()
+        scope.launch {
+            withContext(Dispatchers.IO) { api.reconnect() }
+            if (phase.value != Phase.Ready) return@launch
+            reload(force = true)
+            startLive()
+            val err = loadError.value
+            if (err != null) toast(err) else {
+                toast(if (on) "Прокси включён, связь есть" else "Прокси выключен, связь есть")
+                loadAccount(); loadDrafts(); loadPresence()
+            }
+        }
+    }
 
     // ---------- выборки ----------
     // индексы по id пересчитываются только когда меняется само состояние (строки списков не ищут перебором)
@@ -241,6 +272,8 @@ class Repo private constructor(val ctx: Context) {
             if (e.status >= 500 && state.value.conversations.isEmpty() && attempt < 3) { delay(1500L * (attempt + 1)); return reload(force, attempt + 1) }
             loadError.value = e.message; if (state.value.conversations.isEmpty()) load.value = Load.Error
         } catch (e: Exception) {
+            // снято при переключении прокси: рядом уже идёт новый запрос
+            if (friendly(e) == Relay.CANCELED) return
             // плохая сеть сразу после входа: не пугаем ошибкой с первой попытки, тихо повторяем
             if (state.value.conversations.isEmpty() && attempt < 3) { delay(1500L * (attempt + 1)); return reload(force, attempt + 1) }
             loadError.value = friendly(e); if (state.value.conversations.isEmpty()) load.value = Load.Error
